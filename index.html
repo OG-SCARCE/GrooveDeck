@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=12" />
+  <link rel="stylesheet" href="./style.css?v=13" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -76,12 +76,15 @@
       </div>
     </section>
     <main id="stage" aria-label="Disc collection"></main>
-    <section id="screen" hidden><div id="frame"></div></section>
+    <aside id="videoDock" hidden>
+      <section id="screen" hidden></section>
+      <button id="resync" hidden>Sync with room</button>
+    </aside>
   </div>
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
-      <div><b id="num"></b><span id="artist"></span></div>
+      <div><b id="num"></b><span id="artist"></span><button id="lyricsBtn">Lyrics</button></div>
       <h1 id="title"></h1>
     </section>
     <section class="player">
@@ -113,6 +116,21 @@
       </button>
     </nav>
   </footer>
+  <dialog id="poll" aria-labelledby="pollTitle">
+    <small id="pollBy"></small>
+    <h2 id="pollTitle"></h2>
+    <p id="pollStatus" role="status"></p>
+    <div id="ballot"><button id="reject">Reject</button><button class="primary" id="accept">Accept</button></div>
+    <div id="voteTime"></div>
+  </dialog>
+  <dialog id="lyrics" aria-labelledby="lyricsHeading">
+    <button id="closeLyrics" aria-label="Close lyrics">✕</button>
+    <h2 id="lyricsHeading">Lyrics</h2>
+    <p id="lyricsHint">Choose your own .lrc or .txt lyrics for this track. Only you can see them.</p>
+    <div id="lines"></div>
+    <input id="lyricsFile" type="file" accept=".txt,.lrc" hidden />
+    <button id="loadLyrics">Choose lyrics file</button>
+  </dialog>
   <dialog id="modal">
     <button id="close" aria-label="Close">✕</button>
     <h2 id="heading"></h2>
@@ -136,6 +154,9 @@
   <dialog id="listeners" aria-labelledby="listenerTitle">
     <button id="closeListeners" aria-label="Close">✕</button>
     <h2 id="listenerTitle">Listening now</h2>
+    <div id="lockRow"><div><b id="lockStatus"></b><p id="lockHelp"></p></div>
+      <button id="lockRoom"></button>
+    </div>
     <ul id="people" aria-live="polite"></ul>
   </dialog>
   <dialog id="kickConfirm" aria-labelledby="kickTitle" aria-describedby="kickHint">
@@ -185,6 +206,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=12"></script>
+  <script type="module" src="./main.js?v=13"></script>
 </body>
 </html>

@@ -1,12 +1,12 @@
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=11";
-import { videoId, videoTrack, playlistId } from "./videos.js?v=5";
-import { youtube, readPlaylist } from "./player.js?v=5";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=13";
+import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
+import { youtube, readPlaylist } from "./player.js?v=13";
 import { cleanName } from "./names.js";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=12")).createRooms(notice),
+    : (await import("./rooms.js?v=13")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -73,7 +73,7 @@ function control(index = state.index, playing = state.playing, pos = 0) {
   const data = { index, playing, position: pos };
   if (state.code) {
     if (!socket.connected) return notice("Reconnecting…");
-    socket.emit("control", data);
+    socket.emit("control", { ...data, target: state.tracks[index].trackId });
   } else
     apply({
       ...state,
@@ -101,7 +101,10 @@ const yt = youtube({
     state.code
       ? socket.emit("started", state.index)
       : apply({ ...state, waiting: false, at: Date.now() }),
-  change: (play, pos) => control(state.index, play, pos),
+  change: (play, pos) => {
+    control(state.index, play, pos);
+    if (state.code) queueMicrotask(sync);
+  },
   ended: () => (state.code ? socket.emit("ended", state.index) : step(1)),
   duration: (n) => {
     videoLength = n;
@@ -199,6 +202,13 @@ function recover(code, saved) {
         if (msg === "Host already active" && saved?.host && attempt >= 1) {
           saved = { ...saved, host: false };
         }
+        if (msg?.startsWith("Room is locked")) {
+          forget(code);
+          leave();
+          dismissBoot();
+          notice(msg);
+          return;
+        }
         if (err || msg) return retry();
         // Wait for the complete queue before revealing the player.
         retryTimer = setTimeout(retry, 60000);
@@ -211,7 +221,13 @@ socket.on("retry", () => {
   apply({ ...state, playing: false, position: position() });
   recover(code, null);
 });
+socket.on("lockedOut", () => {
+  leave();
+  dismissBoot();
+  notice("Room is locked. Ask the host to unlock it.");
+});
 socket.on("switching", () => {
+  closePoll();
   $("members").textContent = "Switching host…";
 });
 socket.on("kicked", () => {
@@ -231,6 +247,7 @@ socket.on("connect", () => {
     recover(state.code, readSession(state.code));
 });
 socket.on("disconnect", () => {
+  closePoll();
   if (state.code) {
     audio.pause();
     $("members").textContent = "Offline";
@@ -284,6 +301,7 @@ function leave() {
   apply(solo());
 }
 function apply(s) {
+  if (!s.code) closePoll();
   if (!state.code && s.code)
     for (const t of state.tracks)
       if (t.src.startsWith("blob:")) URL.revokeObjectURL(t.src);
@@ -317,7 +335,7 @@ function apply(s) {
     );
     $("invite").textContent = s.code;
     $("invite").insertAdjacentHTML("beforeend", icon("copy"));
-    $("members").textContent = s.count + " listening";
+    $("members").textContent = s.count + " listening" + (s.locked ? " 🔒" : "");
     $("hostBadge").hidden = !s.isHost;
     if ($("listeners").open) renderListeners();
   } else {
@@ -326,7 +344,11 @@ function apply(s) {
   }
   const t = track();
   const sourceKey = t.trackId || t.src;
+  $("videoDock").hidden = !t.video;
+  $("resync").hidden = !s.code || !t.video;
+  $("lyricsBtn").hidden = !t.src;
   if (loaded !== sourceKey) {
+    $("lyrics").close();
     loaded = sourceKey;
     audio.pause();
     $("unlock").hidden = true;
@@ -558,7 +580,7 @@ $("stage").onwheel = (e) => {
 window.onkeydown = (e) => {
   if (
     $("listeners").open ||
-    $("kickConfirm").open ||
+    $("kickConfirm").open || $("poll").open || $("lyrics").open ||
     library.open ||
     $("importer").open ||
     modal.open ||
@@ -581,7 +603,14 @@ $("confirmKick").onclick = () => {
     socket.emit("kick", kickTarget);
   kickConfirm.close();
 };
+$("lockRoom").onclick = () => {
+  if (state.isHost) socket.emit("lock", !state.locked);
+};
 function renderListeners() {
+  $("lockRoom").hidden = !state.isHost;
+  $("lockRoom").textContent = state.locked ? "Unlock room" : "Lock room";
+  $("lockStatus").textContent = state.locked ? "Room locked" : "Room open";
+  $("lockHelp").textContent = state.locked ? "New listeners can’t join." : "Anyone with the code can join.";
   if (kickConfirm.open && (!state.isHost || !state.kickIds?.includes(kickTarget)))
     kickConfirm.close();
   const names = Array.isArray(state.names) ? state.names : [];
@@ -712,7 +741,7 @@ $("search").onsubmit = async (e) => {
     return;
   }
   const code = state.code;
-  if (state.tracks.length >= 100) {
+  if (state.tracks.length >= 250) {
     $("hint").textContent = "Playlist full";
     return;
   }
@@ -749,7 +778,7 @@ async function previewFiles(files) {
   const demo = state.tracks;
   const tracks = [...demo];
   for (const file of files) {
-    if (file.size > 25 * 1024 * 1024 || tracks.length >= 100) {
+    if (file.size > 25 * 1024 * 1024 || tracks.length >= 250) {
       notice("File too large or playlist full");
       continue;
     }
@@ -801,7 +830,7 @@ function openImport(value = "") {
   $("listUrl").value = value;
   $("listHint").textContent =
     "Public or unlisted playlists only. Space for " +
-    (100 - state.tracks.length) +
+    (250 - state.tracks.length) +
     " more tracks.";
   $("importer").showModal();
 }
@@ -824,21 +853,20 @@ $("listForm").onsubmit = async (e) => {
   try {
     const ids = await readPlaylist(list, $("preview"), signal);
     if (code !== state.code || !state.isHost || signal.aborted) return;
-    const roomLeft = 100 - state.tracks.length;
+    const roomLeft = 250 - state.tracks.length;
     if (ids.length > roomLeft) {
-      $("listHint").textContent =
-        "This playlist has " +
-        ids.length +
-        " songs. Space for " +
-        roomLeft +
-        ". Try a shorter playlist.";
-      return;
+      if (!roomLeft) {
+        $("listHint").textContent = "Playlist full. Remove some tracks to import more.";
+        return;
+      }
+      if (!confirm("YouTube returned " + ids.length + " songs. Import the first " + roomLeft + " that fit?")) return;
     }
     socket.emit(
       "playlist",
-      ids.map((video) => ({ video })),
+      ids.slice(0, roomLeft).map((video) => ({ video })),
     );
     $("importer").close();
+    notice("Importing " + Math.min(roomLeft, ids.length) + " tracks returned by YouTube");
     query.value = "";
     updateQuery();
   } catch {
@@ -909,6 +937,40 @@ function dismissBoot(after) {
     }, 360);
   }, delay);
 }
+const pollBox = $("poll");
+let currentPoll, pollTimer;
+function closePoll() {
+  clearTimeout(pollTimer);
+  currentPoll = null;
+  pollBox.close();
+}
+pollBox.oncancel = e => e.preventDefault();
+socket.on("poll", p => {
+  if (p.result) {
+    if (currentPoll === p.id) {
+      closePoll();
+      notice(p.result);
+    }
+    return;
+  }
+  currentPoll = p.id;
+  $("pollBy").textContent = p.mine ? "Your request" : p.name + " asks";
+  $("pollTitle").textContent = p.action + "?";
+  $("pollStatus").textContent = (p.mine ? "Waiting for others to respond…" :
+    p.voted ? "Vote recorded. Waiting for others…" : "Cast your vote.") +
+    " " + p.yes + " of " + p.needed + " approvals";
+  $("ballot").hidden = p.voted;
+  if (!pollBox.open) pollBox.showModal();
+  $("voteTime").getAnimations().forEach(a => a.cancel());
+  $("voteTime").animate([{transform:"scaleX(" + p.ms / 20000 + ")"}, {transform:"scaleX(0)"}],
+    {duration: Math.max(0, p.ms), fill:"forwards"});
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(closePoll, p.ms + 1000);
+});
+for (const choice of ["accept", "reject"])
+  $(choice).onclick = () => socket.emit("vote", { id: currentPoll, accept: choice === "accept" });
+
+$("resync").onclick = () => yt.resync();
 apply(solo());
 tick();
 const code = new URLSearchParams(location.search).get("room");
@@ -944,3 +1006,55 @@ window.addEventListener("pagehide", () => {
 window.addEventListener("pageshow", (e) => {
   if (e.persisted && state.code) location.reload();
 });
+
+// Lyrics stay local. Plain text is scrollable, LRC timestamps follow playback.
+const lyricsByTrack = new Map();
+let activeLine, timedLines = [];
+function showLines() {
+  const text = lyricsByTrack.get(loaded) || "";
+  $("lyricsHint").hidden = !!text;
+  $("lines").replaceChildren();
+  activeLine = null;
+  timedLines = [];
+  for (const line of text.split(/\r?\n/)) {
+    const stamps = [...line.matchAll(/\[(\d+):(\d{2}(?:\.\d+)?)\]/g)];
+    for (const [, m, s] of stamps)
+      timedLines.push({ at: Number(m) * 60 + Number(s), text: line.slice(line.lastIndexOf("]") + 1) });
+  }
+  timedLines.sort((a,b) => a.at - b.at);
+  if (!timedLines.length) $("lines").textContent = text;
+  for (const line of timedLines) {
+    line.el = document.createElement("p");
+    line.el.textContent = line.text;
+    $("lines").append(line.el);
+  }
+  $("lines").scrollTop = 0;
+}
+$("lyricsBtn").onclick = () => {
+  showLines();
+  $("lyrics").showModal();
+};
+$("closeLyrics").onclick = () => $("lyrics").close();
+$("loadLyrics").onclick = () => $("lyricsFile").click();
+$("lyricsFile").onchange = async e => {
+  const key = loaded, file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (file.size > 100000 || !/\.(txt|lrc)$/i.test(file.name)) {
+    $("lyricsHint").hidden = false;
+    $("lyricsHint").textContent = "Choose a .txt or .lrc file under 100 KB.";
+    return;
+  }
+  lyricsByTrack.set(key, await file.text());
+  if (loaded === key) showLines();
+};
+setInterval(() => {
+  if (!$("lyrics").open || !timedLines.length) return;
+  const at = position();
+  const line = timedLines.findLast(l => l.at <= at);
+  if (line === activeLine) return;
+  activeLine?.el.classList.remove("current");
+  activeLine = line;
+  line?.el.classList.add("current");
+  line?.el.scrollIntoView({block:"center"});
+}, 200);

@@ -1,4 +1,5 @@
-import { cacheAudio, discardAudio } from "./resume.js?v=11";
+import { playbackPoll } from "./polls.js";
+import { cacheAudio, discardAudio } from "./resume.js?v=13";
 import { removeEntry } from "./queue.js";
 
 // Only the host receives a listener's private key. Tracks carry its digest,
@@ -9,7 +10,7 @@ async function ownerId(key) {
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
 import { cleanName } from "./names.js";
-import { videoTrack, insertion } from "./videos.js?v=5";
+import { videoTrack, insertion } from "./videos.js?v=13";
 import { catalog } from "./catalog.js";
 
 // The host owns the playback clock. Only send track numbers over the wire,
@@ -41,7 +42,16 @@ export function createRooms(notice) {
     watchdog,
     probeTimer;
   const max = 25 * 1024 * 1024;
+  const polls = playbackPoll(
+    () => new Map([[null, myName], ...[...clients].map(c => [c, c.displayName])]),
+    (c, poll) => {
+      if (!c) handlers.poll?.(poll);
+      else if (clients.has(c)) send(c, { poll });
+    },
+    control,
+  );
   function clear() {
+    polls.cancel();
     clearTimeout(timer);
     clearTimeout(timeout);
     clearInterval(watchdog);
@@ -191,6 +201,7 @@ export function createRooms(notice) {
     }
   }
   function broadcast() {
+    polls.check(room, tracks);
     room.total = tracks.length;
     room.ids = tracks.map(t => t.trackId);
     room.count = clients.size + 1;
@@ -292,7 +303,7 @@ export function createRooms(notice) {
     const work = serial.then(async () => {
       if (!session || session !== peer) return;
       if (
-        tracks.length >= 100 ||
+        tracks.length >= 250 ||
         !(file?.data instanceof ArrayBuffer) ||
         file.data.byteLength > max ||
         bytes + file.data.byteLength > 100 * 1024 * 1024 ||
@@ -386,14 +397,18 @@ export function createRooms(notice) {
       return;
     }
     const identity = ownerId(c.metadata?.memberKey);
-    c.on("open", () => {
+    const session = peer;
+    c.on("open", async () => {
+      const owner = await identity;
+      if (peer !== session || !c.open) return;
       if (kicked.has(c.metadata?.memberKey)) return eject(c);
       c.kickId = crypto.randomUUID();
-      identity.then(owner => {
-        if (!clients.has(c)) return;
-        c.owner = owner;
-        broadcast();
-      });
+      if (room.locked && !room.allowed.includes(owner)) {
+        send(c, { lockedOut: true });
+        setTimeout(() => c.close(), 1200).unref?.();
+        return;
+      }
+      c.owner = owner;
       const rank = roster.indexOf(c.peer);
       if (rank === -1) roster.push(c.peer);
       c.joined = roster.indexOf(c.peer);
@@ -413,7 +428,8 @@ export function createRooms(notice) {
       if (!c.owner) c.owner = await identity;
       if (!clients.has(c)) return;
       if (m.remove) remove(m.remove, c);
-      if (m.control) control(m.control);
+      if (m.control) polls.ask(c, m.control, room, tracks);
+      if (m.vote) polls.vote(c, m.vote, room, tracks);
       if (m.clock) send(c, { now: Date.now() });
       if (m.video && !Array.isArray(m.video)) addVideo(m.video, undefined, c.displayName, c.owner);
       const file = receive(c, m);
@@ -443,10 +459,12 @@ export function createRooms(notice) {
       at: Date.now(),
       playing: false,
       count: 1,
+      locked: !!data.restore?.locked,
+      allowed: data.restore?.allowed || [],
       revision: data.restore?.revision || crypto.randomUUID(),
     };
     joining = cb;
-    const id = "groovedeck-v11-" + code;
+    const id = "groovedeck-v13-" + code;
     const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
     timeout = setTimeout(
       () => fail("Could not connect. Check the room code and network."),
@@ -653,6 +671,13 @@ export function createRooms(notice) {
     c.on("data", (m) => {
       if (peer !== p || host !== c || !m) return;
       missed = 0;
+      if (m.lockedOut) {
+        if (joining) return fail("Room is locked. Ask the host to unlock it.");
+        clear();
+        handlers.lockedOut?.();
+        return;
+      }
+      if (m.poll) handlers.poll?.(m.poll);
       if (m.kicked) {
         clear();
         handlers.kicked?.();
@@ -743,9 +768,19 @@ export function createRooms(notice) {
       }
       if (handoff && ["control", "playlist", "video", "remove"].includes(k))
         return notice("Switching host. Try again shortly.");
+      if (k === "lock" && room && !host && !handoff && typeof d === "boolean") {
+        room.locked = d;
+        room.allowed = d ? [...clients].map(c => c.owner).filter(Boolean) : [];
+        broadcast();
+      }
+      if (k === "vote" && room && !handoff) {
+        if (host) send(host, { vote: d });
+        else polls.vote(null, d, room, tracks);
+      }
       if (k === "kick" && room && !host && !handoff) {
         const target = [...clients].find(c => c.kickId === d);
         if (target) {
+          room.allowed = room.allowed.filter(owner => owner !== target.owner);
           eject(target);
           broadcast();
         }
@@ -763,7 +798,7 @@ export function createRooms(notice) {
         clear();
       }
       if (k === "playlist" && room && !host && Array.isArray(d))
-        addVideo(d.slice(0, 100));
+        addVideo(d.slice(0, 250));
       if (k === "video" && room && !Array.isArray(d)) {
         if (host) send(host, { video: d });
         else addVideo(d);
@@ -781,7 +816,7 @@ export function createRooms(notice) {
         });
       if (k === "control") {
         if (host) send(host, { control: d });
-        else if (room) control(d);
+        else if (room) polls.ask(null, d, room, tracks);
       }
       if (k === "clock") {
         if (host) {

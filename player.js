@@ -124,7 +124,13 @@ export function youtube({
         notice("YouTube player unavailable. Check your connection.");
     }
   }
-  return { sync, select };
+  function resync() {
+    if (!ready || failed) return notice("Wait for the player to load.");
+    blocked = requested = false;
+    if (!waiting() && position() < player.getDuration()) player.seekTo(position(), true);
+    sync();
+  }
+  return { sync, select, resync };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.

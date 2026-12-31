@@ -47,6 +47,8 @@ export function remember(s) {
       name: s.name,
       memberKey: s.memberKey,
       revision: s.revision,
+      locked: s.locked,
+      allowed: s.allowed,
       host: s.isHost,
       resumeKey: s.resumeKey,
       queue,
