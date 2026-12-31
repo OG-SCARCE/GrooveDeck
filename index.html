@@ -1,11 +1,29 @@
 <!doctype html>
 <html lang="en">
+<head>
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
   <title>GrooveDeck™ — Listening Rooms</title>
+  <meta name="description" content="Create a room, invite your friends and listen in sync. Everyone can add songs to the shared queue." />
+  <meta name="theme-color" content="#070707" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <link rel="manifest" href="./site.webmanifest" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GrooveDeck" />
+  <meta property="og:title" content="GrooveDeck™ — Listening Rooms" />
+  <meta property="og:description" content="Join friends in a listening room and add songs to one shared playlist." />
+  <meta property="og:image" content="https://og-scarce.github.io/GrooveDeck/share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="./style.css?v=9" />
+</head>
+<body>
   <div id="boot" role="status" aria-live="polite">
     <div class="bootWrap">
       <div class="bootDisc" aria-hidden="true"></div>
@@ -160,4 +178,5 @@
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
   <script type="module" src="./main.js?v=9"></script>
+</body>
 </html>
