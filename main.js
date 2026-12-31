@@ -1,10 +1,10 @@
-import { videoId } from "./videos.js";
-import { youtube } from "./player.js?v=4";
+import { videoId, videoTrack, playlistId } from "./videos.js?v=5";
+import { youtube, readPlaylist } from "./player.js?v=5";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=4")).createRooms(notice),
+    : (await import("./rooms.js?v=5")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -31,8 +31,7 @@ const solo = () => ({
   position: 0,
   at: Date.now(),
 });
-let pendingVideo = null,
-  videoLength = 0;
+let videoLength = 0;
 let state = solo(),
   offset = 0,
   shelf = false,
@@ -40,9 +39,14 @@ let state = solo(),
   toastTimer,
   loaded = "",
   lastIndex = -1,
-  lastTracks = "",
-  pendingFiles = [];
-const track = () => state.tracks[state.index];
+  lastTracks = "";
+const track = () =>
+  state.tracks[state.index] || {
+    title: "No songs yet",
+    artist: "Waiting for music",
+    duration: 0,
+    src: "",
+  };
 const position = () =>
   Math.min(
     track().duration,
@@ -63,11 +67,22 @@ function notice(msg) {
   toastTimer = setTimeout(() => ($("toast").hidden = true), 3200);
 }
 function control(index = state.index, playing = state.playing, pos = 0) {
+  if (!state.tracks[index]) return;
   const data = { index, playing, position: pos };
   if (state.code) {
     if (!socket.connected) return notice("Reconnecting…");
     socket.emit("control", data);
-  } else apply({ ...state, ...data, at: Date.now() });
+  } else
+    apply({
+      ...state,
+      ...data,
+      waiting: !!(
+        state.tracks[index].video &&
+        playing &&
+        (state.index !== index || !state.playing)
+      ),
+      at: Date.now(),
+    });
 }
 function step(delta) {
   control((state.index + delta + state.tracks.length) % state.tracks.length);
@@ -80,9 +95,12 @@ const yt = youtube({
   position,
   playing: () => state.playing,
   waiting: () => state.waiting,
-  started: () => socket.emit("started", state.index),
+  started: () =>
+    state.code
+      ? socket.emit("started", state.index)
+      : apply({ ...state, waiting: false, at: Date.now() }),
   change: (play, pos) => control(state.index, play, pos),
-  ended: () => socket.emit("ended", state.index),
+  ended: () => (state.code ? socket.emit("ended", state.index) : step(1)),
   duration: (n) => {
     videoLength = n;
     $("duration").textContent = time(n);
@@ -139,30 +157,15 @@ socket.on("disconnect", () => {
     notice("Reconnecting…");
   }
 });
-socket.on("state", (s) => {
-  apply(s);
-  if (pendingVideo && s.code) {
-    const item = pendingVideo;
-    pendingVideo = null;
-    socket.emit("video", item);
-  }
-  if (pendingFiles.length) {
-    upload(pendingFiles);
-    pendingFiles = [];
-  }
-});
+socket.on("state", apply);
 function enter(code, create = false) {
   if (!socket.connected) {
-    pendingVideo = null;
-    pendingFiles = [];
     return notice("Waiting for connection");
   }
   socket
     .timeout(5000)
     .emit("enter", { code, create, index: state.index }, (err, msg) => {
       if (err || msg) {
-        pendingFiles = [];
-        pendingVideo = null;
         if (modal.open) $("error").textContent = msg || "Connection timed out";
         else notice(msg || "Connection timed out");
         if (state.code === code && msg) leave();
@@ -183,13 +186,29 @@ function leave() {
   apply(solo());
 }
 function apply(s) {
+  if (!state.code && s.code)
+    for (const t of state.tracks)
+      if (t.src.startsWith("blob:")) URL.revokeObjectURL(t.src);
+  const empty = !s.tracks.length;
+  $("empty").hidden = !empty;
+  $("stage").hidden = empty;
+  $("emptyHint").textContent = s.isHost
+    ? "Import your playlist or add the first song."
+    : "Add the first song or wait for the host.";
+  $("firstList").hidden = $("importList").hidden = !s.isHost;
+  for (const id of ["play", "prev", "next", "playlist", "wave", "shelf"])
+    $(id).disabled = empty;
+  $("ruler").style.visibility = empty ? "hidden" : "";
+
   const added =
-    s.code &&
-    s.code === state.code &&
-    s.tracks.length > state.tracks.length &&
-    s.tracks.at(-1).video;
+    s.code && s.code === state.code && s.tracks.length > state.tracks.length;
   state = s;
-  if (added) notice("YouTube track added. Open Playlist to play.");
+  if (added)
+    notice(
+      s.tracks.length === 1
+        ? "First track ready. Press play."
+        : "Queue updated",
+    );
   $("room").hidden = !s.code;
   $("lobby").hidden = !!s.code;
   if (s.code) {
@@ -205,12 +224,14 @@ function apply(s) {
     $("unlock").hidden = true;
     videoLength = 0;
     yt.select(t.video);
-    if (!t.video) audio.src = t.src;
+    if (!t.video && t.src) audio.src = t.src;
+    else audio.removeAttribute("src");
   }
-  $("title").textContent = t.title;
-  $("title").title = t.title;
-  $("artist").textContent = t.artist;
-  $("num").textContent = pad(s.index + 1) + " / " + pad(s.tracks.length);
+  $("title").textContent = titles.get(t.video) || t.title;
+  $("title").title = $("title").textContent;
+  $("artist").textContent = s.code ? t.artist : "Demo · " + t.artist;
+  $("num").textContent =
+    pad(empty ? 0 : s.index + 1) + " / " + pad(s.tracks.length);
   const length = t.video ? videoLength : t.duration;
   $("duration").textContent = length ? time(length) : "–:––";
   $("seek").disabled = !length;
@@ -224,6 +245,48 @@ function apply(s) {
     lastIndex = s.index;
   }
   sync();
+}
+const titles = new Map(),
+  requests = new Map(),
+  tasks = [];
+let running = 0;
+function lookup(video) {
+  if (titles.has(video)) return Promise.resolve(titles.get(video));
+  if (!requests.has(video)) {
+    requests.set(
+      video,
+      new Promise((resolve) => tasks.push({ video, resolve })),
+    );
+    pump();
+  }
+  return requests.get(video);
+}
+async function pump() {
+  if (running >= 3 || !tasks.length) return;
+  const { video, resolve } = tasks.shift();
+  running++;
+  try {
+    const url = new URL("https://www.youtube.com/oembed");
+    url.searchParams.set("url", "https://www.youtube.com/watch?v=" + video);
+    url.searchParams.set("format", "json");
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(8500),
+      credentials: "omit",
+    });
+    if (res.ok) titles.set(video, (await res.json()).title);
+  } catch {
+  } finally {
+    running--;
+    resolve(titles.get(video));
+    pump();
+  }
+}
+function cover(el, t) {
+  if (!t.video) return;
+  el.style.backgroundImage =
+    "url(https://i.ytimg.com/vi/" + t.video + "/hqdefault.jpg)";
+  el.style.backgroundSize = "cover";
+  el.style.backgroundPosition = "center";
 }
 function render(rebuild = false) {
   const stage = $("stage"),
@@ -254,6 +317,7 @@ function render(rebuild = false) {
       el.innerHTML = '<div class="tray"><div class="disc art"></div></div>';
       el.style.setProperty("--art", art);
       el.onclick = () => (i === state.index ? toggle() : control(i));
+      cover(el.querySelector(".disc"), t);
       stage.append(el);
     }
     const x = shelf ? d * 0.245 : sign * (a ? 0.755 + (a - 1) * 0.455 : 0);
@@ -284,7 +348,26 @@ function render(rebuild = false) {
       (t.video ? "YouTube" : time(t.duration)) +
       "</small>";
     song.style.setProperty("--art", art);
-    song.children[1].textContent = t.title;
+    cover(song.children[0], t);
+    song.children[1].textContent = pad(i + 1) + "  " + t.title;
+    if (state.code)
+      song.children[2].textContent =
+        i === state.index
+          ? "Now"
+          : i === state.index + 1
+            ? "Up next"
+            : t.request
+              ? "Request"
+              : "Playlist";
+    if (t.video && t.title.startsWith("YouTube ·"))
+      lookup(t.video).then((title) => {
+        if (title && song.isConnected) {
+          song.children[1].textContent = pad(i + 1) + "  " + title;
+          el.ariaLabel = title;
+          if (track().src === t.src) $("title").title=$("title").textContent = title;
+        }
+      });
+
     song.onclick = () => {
       modal.close();
       control(i, true);
@@ -337,7 +420,13 @@ $("stage").onwheel = (e) => {
   }
 };
 window.onkeydown = (e) => {
-  if (library.open || modal.open || e.target.tagName === "INPUT") return;
+  if (
+    library.open ||
+    $("importer").open ||
+    modal.open ||
+    e.target.tagName === "INPUT"
+  )
+    return;
   if (e.key === "ArrowLeft") step(-1);
   if (e.key === "ArrowRight") step(1);
   if (e.code === "Space" && e.target.tagName !== "BUTTON") {
@@ -373,18 +462,31 @@ $("invite").onclick = async () => {
 };
 const library = $("library"),
   query = $("query");
-$("add").onclick = $("upload").onclick = () => {
-  modal.close();
-  library.showModal();
-  query.focus();
-};
+$("first").onclick =
+  $("add").onclick =
+  $("upload").onclick =
+    () => {
+      modal.close();
+      updateQuery();
+      library.showModal();
+      query.focus();
+    };
 $("dismiss").onclick = () => library.close();
 $("local").onclick = () => $("files").click();
 function updateQuery() {
   const input = query.value.trim();
+  if (!videoId(input) && playlistId(input)) {
+    $("find").textContent = "Import";
+    $("hint").textContent = state.isHost
+      ? "Import this playlist into your room."
+      : "Only the room host can import a playlist.";
+    return;
+  }
   $("find").textContent = videoId(input) ? "Add to playlist" : "Search ↗";
   $("hint").textContent = videoId(input)
-    ? "Ready to add. Select the track in Playlist to start listening."
+    ? state.code
+      ? "Added songs play after earlier requests, before the host playlist resumes."
+      : "Test this track here. New rooms start empty."
     : "Search opens YouTube Music in a new tab. Choose Share → Copy link, then paste it here.";
 }
 query.oninput = updateQuery;
@@ -395,6 +497,10 @@ $("search").onsubmit = async (e) => {
   if (!input) return;
   const video = videoId(input);
   if (!video) {
+    if (playlistId(input)) {
+      if (state.isHost) openImport(input);
+      return;
+    }
     if (/^https?:/i.test(input)) {
       $("hint").textContent =
         "Paste a single YouTube Music or YouTube song link.";
@@ -413,30 +519,22 @@ $("search").onsubmit = async (e) => {
     $("hint").textContent = "Playlist full";
     return;
   }
-  $("find").disabled = true;
-  $("hint").textContent = "Looking up track…";
-  const item = { video };
-  try {
-    const url = new URL("https://www.youtube.com/oembed");
-    url.searchParams.set("url", "https://www.youtube.com/watch?v=" + video);
-    url.searchParams.set("format", "json");
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(4000),
-      credentials: "omit",
-    });
-    if (res.ok) item.title = (await res.json()).title;
-  } catch {
-  } finally {
-    $("find").disabled = false;
-  }
-  if (!library.open || input !== query.value.trim() || state.code !== code)
-    return;
+  // Queue immediately, so slow metadata responses cannot reorder requests.
+  const item = { video, title: titles.get(video) };
   library.close();
   query.value = "";
   updateQuery();
   if (!code) {
-    pendingVideo = item;
-    enter(null, true);
+    const t = videoTrack(item, state.tracks.length);
+    if (t)
+      apply({
+        ...state,
+        tracks: [...state.tracks, t],
+        index: state.tracks.length,
+        playing: false,
+        waiting: false,
+        position: 0,
+      });
   } else socket.emit("video", item);
 };
 
@@ -447,9 +545,112 @@ $("files").onchange = (e) => {
   modal.close();
   library.close();
   if (!state.code) {
-    pendingFiles = files;
-    enter(null, true);
+    previewFiles(files);
   } else upload(files);
+};
+async function previewFiles(files) {
+  const demo = state.tracks;
+  const tracks = [...demo];
+  for (const file of files) {
+    if (file.size > 25 * 1024 * 1024 || tracks.length >= 100) {
+      notice("File too large or playlist full");
+      continue;
+    }
+    const src = URL.createObjectURL(file);
+    const length = await new Promise((resolve) => {
+      const a = new Audio();
+      const timer = setTimeout(() => resolve(0), 12000);
+      a.onloadedmetadata = () => {
+        clearTimeout(timer);
+        resolve(a.duration);
+      };
+      a.onerror = () => {
+        clearTimeout(timer);
+        resolve(0);
+      };
+      a.src = src;
+    });
+    if (length && Number.isFinite(length))
+      tracks.push({
+        src,
+        duration: length,
+        title: file.name,
+        artist: "Local file",
+        art: tracks.length % 9,
+      });
+    else {
+      URL.revokeObjectURL(src);
+      notice("Audio unavailable");
+    }
+  }
+  if (state.tracks !== demo) {
+    tracks.slice(demo.length).forEach((t) => URL.revokeObjectURL(t.src));
+    return;
+  }
+  if (tracks.length > demo.length)
+    apply({
+      ...state,
+      tracks,
+      index: demo.length,
+      position: 0,
+      waiting: false,
+      playing: false,
+    });
+}
+let importing;
+function openImport(value = "") {
+  if (!state.isHost) return;
+  library.close();
+  $("listUrl").value = value;
+  $("listHint").textContent =
+    "Public or unlisted playlists only. Space for " +
+    (100 - state.tracks.length) +
+    " more tracks.";
+  $("importer").showModal();
+}
+$("firstList").onclick = $("importList").onclick = () => openImport();
+$("cancelList").onclick = () => $("importer").close();
+$("importer").onclose = () => importing?.abort();
+$("listForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const list = playlistId($("listUrl").value),
+    code = state.code;
+  if (!list || !state.isHost) {
+    $("listHint").textContent =
+      "Paste a YouTube playlist link containing list=.";
+    return;
+  }
+  importing = new AbortController();
+  const signal = importing.signal;
+  $("listHint").textContent = "Reading playlist from YouTube…";
+  $("loadList").disabled = true;
+  try {
+    const ids = await readPlaylist(list, $("preview"), signal);
+    if (code !== state.code || !state.isHost || signal.aborted) return;
+    const roomLeft = 100 - state.tracks.length;
+    if (ids.length > roomLeft) {
+      $("listHint").textContent =
+        "This playlist has " +
+        ids.length +
+        " songs. Space for " +
+        roomLeft +
+        ". Try a shorter playlist.";
+      return;
+    }
+    socket.emit(
+      "playlist",
+      ids.map((video) => ({ video })),
+    );
+    $("importer").close();
+    query.value = "";
+    updateQuery();
+  } catch {
+    if (!signal.aborted)
+      $("listHint").textContent =
+        "YouTube could not load this playlist. Check its privacy and embedding settings.";
+  } finally {
+    $("loadList").disabled = false;
+  }
 };
 async function upload(files) {
   const code = state.code;

@@ -5,7 +5,7 @@
     content="width=device-width,initial-scale=1"
   />
   <title>GrooveDeck™ — Listening Rooms</title>
-  <link rel="stylesheet" href="./style.css?v=3" />
+  <link rel="stylesheet" href="./style.css?v=5" />
   <header>
     <strong
       ><svg
@@ -38,8 +38,19 @@
       <i data-icon="sun"></i>
     </button>
   </header>
-  <main id="stage" aria-label="Disc collection"></main>
-  <section id="screen" hidden><div id="frame"></div></section>
+  <div id="deck">
+    <section id="empty" hidden>
+      <div class="blankDisc"></div>
+      <h2>Your room is ready</h2>
+      <p id="emptyHint"></p>
+      <div class="choices">
+        <button class="primary" id="first">+ Add song</button
+        ><button id="firstList">Import playlist</button>
+      </div>
+    </section>
+    <main id="stage" aria-label="Disc collection"></main>
+    <section id="screen" hidden><div id="frame"></div></section>
+  </div>
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
@@ -106,12 +117,29 @@
       <button class="primary" id="find">Search</button>
     </form>
     <p id="hint" role="status"></p>
+    <button id="importList" hidden>Import YouTube playlist</button>
     <button id="local">Upload audio file</button>
+  </dialog>
+  <dialog id="importer">
+    <button id="cancelList" aria-label="Close">✕</button>
+    <h2>Import playlist</h2>
+    <form id="listForm">
+      <label for="listUrl">YouTube or YouTube Music playlist link</label>
+      <input
+        id="listUrl"
+        required
+        type="url"
+        placeholder="https://music.youtube.com/playlist?list=…"
+      />
+      <p id="listHint" role="status"></p>
+      <div id="preview"></div>
+      <button id="loadList" class="primary">Import playlist</button>
+    </form>
   </dialog>
   <input hidden id="files" type="file" accept="audio/*" multiple />
   <button id="unlock" hidden>Tap to listen</button>
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=4"></script>
+  <script type="module" src="./main.js?v=5"></script>
 </html>

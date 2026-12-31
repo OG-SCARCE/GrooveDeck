@@ -73,7 +73,6 @@ export function youtube({
     player = null;
     ready = blocked = requested = failed = false;
     screen.hidden = !id;
-    document.getElementById("stage").hidden = !!id;
     screen.replaceChildren();
     if (!id) return;
     try {
@@ -126,4 +125,54 @@ export function youtube({
     }
   }
   return { sync, select };
+}
+
+// Cue the public playlist in the visible YouTube player. No account or key.
+export async function readPlaylist(list, container, signal) {
+  const YT = await loadAPI();
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement("div");
+    container.replaceChildren(frame);
+    let player,
+      poll,
+      done = false;
+    const fail = () => finish([]);
+    const timeout = setTimeout(fail, 25000);
+    function finish(ids) {
+      if (done) return;
+      done = true;
+      clearInterval(poll);
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", fail);
+      player?.destroy();
+      container.replaceChildren();
+      if (ids.length) resolve(ids);
+      else
+        reject(
+          Error(
+            "YouTube couldn’t load this playlist. Try a public or unlisted playlist with embedding enabled.",
+          ),
+        );
+    }
+    signal.addEventListener("abort", fail, { once: true });
+    player = new YT.Player(frame, {
+      width: "100%",
+      height: "220",
+      playerVars: { origin: location.origin, playsinline: 1 },
+      events: {
+        onReady: () => {
+          if (done) return;
+          player.cuePlaylist({ listType: "playlist", list, index: 0 });
+          poll = setInterval(() => {
+            const ids = player
+              .getPlaylist()
+              ?.filter((id) => /^[\w-]{11}$/.test(id));
+            if (ids?.length) finish(ids);
+          }, 400);
+        },
+        onError: fail,
+      },
+    });
+  });
 }
