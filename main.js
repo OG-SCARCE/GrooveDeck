@@ -1,0 +1,373 @@
+import { catalog } from "./catalog.js";
+const $ = (id) => document.getElementById(id),
+  socket = window.io ? io() : (await import("./rooms.js")).createRooms(notice),
+  audio = $("audio"),
+  modal = $("modal");
+const paths = {
+  plus: "M12 4v16M4 12h16",
+  wave: "M3 11v3m4-7v11m5-15v18m5-14v10m4-7v4",
+  shelf: "M4 4v16M9 4v16M14 4v16M18 4l3 16",
+  sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
+  list: "M4 6h16M4 12h16M4 18h9",
+  forward: "M5 5l11 7-11 7zM18 5v14",
+  back: "M19 5L8 12l11 7zM6 5v14",
+  play: "M6 4l13 8-13 8z",
+  pause: "M6 5h4v14H6zM14 5h4v14h-4z",
+  copy: "M9 9h11v12H9zM5 16H3V3h11v2",
+};
+const icon = (k) =>
+  `<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="${["back", "forward", "play", "pause"].includes(k) ? "currentColor" : "none"}"><path d="${paths[k]}"/></svg>`;
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
+const solo = () => ({
+  index: 4,
+  playing: false,
+  tracks: catalog,
+  position: 0,
+  at: Date.now(),
+});
+let state = solo(),
+  offset = 0,
+  shelf = false,
+  seeking = false,
+  toastTimer,
+  loaded = "",
+  lastIndex = -1,
+  lastTracks = "",
+  pendingFiles = [];
+const track = () => state.tracks[state.index];
+const position = () =>
+  Math.min(
+    track().duration,
+    Math.max(
+      0,
+      state.position +
+        (state.playing
+          ? (Date.now() + (state.code ? offset : 0) - state.at) / 1000
+          : 0),
+    ),
+  );
+const pad = (n) => String(n).padStart(2, "0");
+const time = (s) => Math.floor(s / 60) + ":" + pad(Math.floor(s % 60));
+function notice(msg) {
+  clearTimeout(toastTimer);
+  $("toast").hidden = false;
+  $("toast").textContent = msg;
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 3200);
+}
+function control(index = state.index, playing = state.playing, pos = 0) {
+  const data = { index, playing, position: pos };
+  if (state.code) {
+    if (!socket.connected) return notice("Reconnecting…");
+    socket.emit("control", data);
+  } else apply({ ...state, ...data, at: Date.now() });
+}
+function step(delta) {
+  control((state.index + delta + state.tracks.length) % state.tracks.length);
+}
+function toggle() {
+  control(state.index, !state.playing, position());
+}
+function sync() {
+  if (audio.readyState && Math.abs(audio.currentTime - position()) > 0.27)
+    audio.currentTime = position();
+  if (state.playing && audio.paused && !audio.ended) {
+    audio
+      .play()
+      .then(() => ($("unlock").hidden = true))
+      .catch((e) => {
+        if (e.name === "NotAllowedError") $("unlock").hidden = false;
+      });
+  } else if (!state.playing) {
+    audio.pause();
+    $("unlock").hidden = true;
+  }
+}
+$("unlock").onclick = sync;
+audio.onloadedmetadata = sync;
+audio.onended = () => {
+  if (!state.code && state.playing) step(1);
+};
+audio.onerror = () => notice("Cannot play this audio file");
+setInterval(() => {
+  if (state.code && state.playing && socket.connected) sync();
+}, 1000);
+function clock() {
+  const start = Date.now();
+  socket.timeout(2500).emit("clock", (err, now) => {
+    if (!err) offset = now - (start + Date.now()) / 2;
+  });
+}
+setInterval(() => {
+  if (socket.connected) clock();
+}, 15000);
+socket.on("connect", () => {
+  clock();
+  if (state.code) enter(state.code);
+});
+socket.on("disconnect", () => {
+  if (state.code) {
+    audio.pause();
+    $("members").textContent = "Offline";
+    notice("Reconnecting…");
+  }
+});
+socket.on("state", (s) => {
+  apply(s);
+  if (pendingFiles.length) {
+    upload(pendingFiles);
+    pendingFiles = [];
+  }
+});
+function enter(code, create = false) {
+  if (!socket.connected) return notice("Waiting for connection");
+  socket
+    .timeout(5000)
+    .emit("enter", { code, create, index: state.index }, (err, msg) => {
+      if (err || msg) {
+        pendingFiles = [];
+        if (modal.open) $("error").textContent = msg || "Connection timed out";
+        else notice(msg || "Connection timed out");
+        if (state.code === code && msg) leave();
+        return;
+      }
+      modal.close();
+      if (create)
+        notice(
+          socket.share
+            ? "Keep this tab open. Tap the code to invite friends."
+            : "Room created. Tap the code to copy the invite link.",
+        );
+    });
+}
+function leave() {
+  socket.emit("leave");
+  history.replaceState(null, "", location.pathname);
+  apply(solo());
+}
+function apply(s) {
+  state = s;
+  $("room").hidden = !s.code;
+  $("lobby").hidden = !!s.code;
+  if (s.code) {
+    history.replaceState(null, "", location.pathname + "?room=" + s.code);
+    $("invite").textContent = s.code;
+    $("invite").insertAdjacentHTML("beforeend", icon("copy"));
+    $("members").textContent = s.count + " listening";
+  }
+  const t = track();
+  if (loaded !== t.src) {
+    loaded = t.src;
+    audio.src = t.src;
+  }
+  $("title").textContent = t.title;
+  $("title").title = t.title;
+  $("artist").textContent = t.artist;
+  $("num").textContent = pad(s.index + 1) + " / " + pad(s.tracks.length);
+  $("duration").textContent = time(t.duration);
+  $("seek").max = t.duration;
+  $("play").innerHTML = icon(s.playing ? "pause" : "play");
+  $("play").ariaLabel = s.playing ? "Pause" : "Play";
+  const key = s.tracks.map((t) => t.src).join();
+  if (key !== lastTracks || lastIndex !== s.index) {
+    render(key !== lastTracks);
+    lastTracks = key;
+    lastIndex = s.index;
+  }
+  sync();
+}
+function render(rebuild = false) {
+  const stage = $("stage"),
+    ruler = $("ruler"),
+    w = stage.clientWidth,
+    h = stage.clientHeight,
+    n = state.tracks.length;
+  const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * 0.81),
+    step = Math.min(145, w / (w < 720 ? 5 : 10));
+  stage.style.setProperty("--size", size + "px");
+  ruler.style.setProperty("--step", step + "px");
+  ruler.style.setProperty("--tick", step / 10 + "px");
+  ruler.replaceChildren();
+  $("queue").replaceChildren();
+  if (rebuild) stage.replaceChildren();
+  state.tracks.forEach((t, i) => {
+    let d = i - state.index;
+    if (d > n / 2) d -= n;
+    if (d < -n / 2) d += n;
+    const a = Math.abs(d),
+      sign = Math.sign(d),
+      art = (t.art % 3) * 50 + "% " + Math.floor(t.art / 3) * 50 + "%";
+    let el = stage.children[i];
+    if (!el) {
+      el = document.createElement("button");
+      el.className = "case";
+      el.ariaLabel = t.title;
+      el.innerHTML = '<div class="tray"><div class="disc art"></div></div>';
+      el.style.setProperty("--art", art);
+      el.onclick = () => (i === state.index ? toggle() : control(i));
+      stage.append(el);
+    }
+    const x = shelf ? d * 0.245 : sign * (a ? 0.755 + (a - 1) * 0.455 : 0);
+    const y = shelf ? 0 : Math.sin(d * 0.7) * 0.19;
+    const values = {
+      x: x * size + "px",
+      y: y * size + "px",
+      z: (shelf ? 0 : d ? -10 + 5 * Math.cos(d * 1.7) : -6) + "deg",
+      ry: (d ? (shelf ? -74 : -52 - a * 3) : shelf ? 0 : -12) + "deg",
+      rx: (shelf ? 0 : d ? -10 * Math.sin(d) : 5) + "deg",
+      s: d ? (shelf ? 0.72 : 0.87 - a * 0.047) : 1,
+    };
+    for (const [k, v] of Object.entries(values))
+      el.style.setProperty("--" + k, v);
+    el.style.zIndex = 100 - a;
+    el.style.visibility = a > 6 ? "hidden" : "visible";
+    const mark = document.createElement("button");
+    mark.className = "mark" + (!a ? " current" : "");
+    mark.textContent = pad(i + 1);
+    mark.title = t.title;
+    mark.style.left = "calc(50% + " + (d - 0.5) * step + "px)";
+    mark.onclick = () => control(i);
+    ruler.append(mark);
+    const song = document.createElement("button");
+    song.className = "song" + (!a ? " on" : "");
+    song.innerHTML =
+      '<i class="art"></i><span></span><small>' + time(t.duration) + "</small>";
+    song.style.setProperty("--art", art);
+    song.children[1].textContent = t.title;
+    song.onclick = () => {
+      modal.close();
+      control(i, true);
+    };
+    $("queue").append(song);
+  });
+}
+function view(v) {
+  shelf = v;
+  $("wave").classList.toggle("on", !v);
+  $("shelf").classList.toggle("on", v);
+  render();
+}
+$("wave").onclick = () => view(false);
+$("shelf").onclick = () => view(true);
+$("theme").onclick = () => document.body.classList.toggle("light");
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("play").onclick = toggle;
+$("seek").oninput = () => (seeking = true);
+$("seek").onchange = (e) => {
+  seeking = false;
+  control(state.index, state.playing, +e.target.value);
+};
+function tick() {
+  const seek = $("seek");
+  if (!seeking) seek.value = position();
+  $("elapsed").textContent = time(+seek.value);
+  seek.style.setProperty("--p", (100 * seek.value) / seek.max + "%");
+  requestAnimationFrame(tick);
+}
+let startX,
+  lastWheel = 0;
+$("stage").onpointerdown = (e) => (startX = e.clientX);
+$("stage").onpointerup = (e) => {
+  if (Math.abs(e.clientX - startX) > 42) {
+    step(e.clientX < startX ? 1 : -1);
+    $("stage").addEventListener("click", (e) => e.stopPropagation(), {
+      once: true,
+      capture: true,
+      signal: AbortSignal.timeout(350),
+    });
+  }
+};
+$("stage").onwheel = (e) => {
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (Date.now() - lastWheel > 450 && Math.abs(delta) > 8) {
+    step(Math.sign(delta));
+    lastWheel = Date.now();
+  }
+};
+window.onkeydown = (e) => {
+  if (modal.open || e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowLeft") step(-1);
+  if (e.key === "ArrowRight") step(1);
+  if (e.code === "Space" && e.target.tagName !== "BUTTON") {
+    e.preventDefault();
+    toggle();
+  }
+};
+window.onresize = () => render();
+function open(join) {
+  $("heading").textContent = join ? "Join room" : "Playlist";
+  $("form").hidden = !join;
+  $("queue").hidden = $("upload").hidden = join;
+  $("error").textContent = "";
+  modal.showModal();
+  if (join) $("code").focus();
+}
+$("close").onclick = () => modal.close();
+$("join").onclick = () => open(true);
+$("playlist").onclick = () => open(false);
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  enter($("code").value.trim().split("room=").pop().toUpperCase());
+};
+$("create").onclick = () => enter(null, true);
+$("leave").onclick = leave;
+$("invite").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    notice("Invite link copied");
+  } catch {
+    prompt("Copy this link", location.href);
+  }
+};
+$("add").onclick = $("upload").onclick = () => $("files").click();
+$("files").onchange = (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  if (!files.length) return;
+  modal.close();
+  if (!state.code) {
+    pendingFiles = files;
+    enter(null, true);
+  } else upload(files);
+};
+async function upload(files) {
+  const code = state.code;
+  for (const file of files) {
+    if (code !== state.code) return;
+    if (file.size > 25 * 1024 * 1024) {
+      notice("Choose files under 25 MB");
+      continue;
+    }
+    const body = new FormData();
+    body.append("audio", file);
+    notice("Uploading " + file.name);
+    try {
+      if (socket.share) {
+        await socket.share(file);
+        notice("Song shared with the room");
+        continue;
+      }
+      const res = await fetch("/upload/" + code, {
+        method: "POST",
+        headers: { "x-client": socket.id },
+        body,
+      });
+      if (!res.ok) {
+        notice(await res.text());
+        continue;
+      }
+      notice("Added to playlist");
+    } catch {
+      notice("Upload failed");
+    }
+  }
+}
+apply(solo());
+tick();
+const code = new URLSearchParams(location.search).get("room");
+if (code) {
+  $("code").value = code;
+  open(true);
+}

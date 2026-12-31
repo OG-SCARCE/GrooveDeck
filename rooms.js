@@ -1,0 +1,287 @@
+import { catalog } from "./catalog.js";
+
+// The host owns the playback clock. Only send track numbers over the wire,
+// never a remote URL or another browser's blob URL.
+export function createRooms(notice) {
+  const handlers = {},
+    clients = new Set(),
+    tracks = [...catalog],
+    files = [];
+  let peer,
+    host,
+    room,
+    timer,
+    timeout,
+    joining,
+    ping,
+    bytes = 0,
+    latest,
+    serial = Promise.resolve();
+  const max = 25 * 1024 * 1024;
+  function clear() {
+    clearTimeout(timer);
+    clearTimeout(timeout);
+    const old = peer;
+    peer = host = room = joining = latest = ping = null;
+    serial = Promise.resolve();
+    clients.clear();
+    old?.destroy();
+    tracks.splice(catalog.length).forEach((t) => URL.revokeObjectURL(t.src));
+    files.length = bytes = 0;
+  }
+  function fail(reason) {
+    const cb = joining;
+    clear();
+    if (cb) cb(null, reason);
+    else {
+      handlers.state({
+        tracks: catalog,
+        index: 4,
+        position: 0,
+        playing: false,
+        at: Date.now(),
+      });
+      history.replaceState(null, "", location.pathname);
+      notice(reason);
+    }
+  }
+  function deliver(s) {
+    if (
+      !s ||
+      !Number.isInteger(s.index) ||
+      s.index < 0 ||
+      !Number.isFinite(s.at) ||
+      !Number.isFinite(s.position) ||
+      typeof s.playing !== "boolean" ||
+      !Number.isInteger(s.count)
+    )
+      return;
+    latest = s;
+    if (!tracks[s.index]) return;
+    handlers.state({ ...s, code: room.code, tracks: [...tracks] });
+  }
+  function send(c, m) {
+    if (c.open) c.send(m);
+  }
+  function broadcast() {
+    room.count = clients.size + 1;
+    for (const c of clients) send(c, { state: { ...room } });
+    deliver({ ...room });
+  }
+  function control(d) {
+    if (
+      !Number.isInteger(d.index) ||
+      !tracks[d.index] ||
+      typeof d.playing !== "boolean" ||
+      !Number.isFinite(d.position)
+    )
+      return;
+    const duration = tracks[d.index].duration;
+    clearTimeout(timer);
+    Object.assign(room, {
+      index: d.index,
+      playing: d.playing,
+      position: Math.max(0, Math.min(duration, d.position)),
+      at: Date.now(),
+    });
+    if (room.playing)
+      timer = setTimeout(
+        () =>
+          control({
+            index: (room.index + 1) % tracks.length,
+            playing: true,
+            position: 0,
+          }),
+        (duration - room.position) * 1000,
+      );
+    broadcast();
+  }
+  function add(file) {
+    const session = peer;
+    const work = serial.then(async () => {
+      if (!session || session !== peer) return;
+      if (
+        !(file?.data instanceof ArrayBuffer) ||
+        file.data.byteLength > max ||
+        bytes + file.data.byteLength > 100 * 1024 * 1024 ||
+        typeof file.name !== "string" ||
+        !/^audio\/[a-z0-9.+-]+$/i.test(file.type)
+      )
+        throw Error();
+      const src = URL.createObjectURL(
+        new Blob([file.data], { type: file.type }),
+      );
+      const audio = new Audio();
+      const duration = await new Promise((resolve) => {
+        const stop = setTimeout(() => resolve(0), 15000);
+        audio.onloadedmetadata = () => {
+          clearTimeout(stop);
+          resolve(audio.duration);
+        };
+        audio.onerror = () => {
+          clearTimeout(stop);
+          resolve(0);
+        };
+        audio.preload = "metadata";
+        audio.src = src;
+      });
+      if (
+        session !== peer ||
+        !Number.isFinite(duration) ||
+        duration < 1 ||
+        duration > 7200
+      ) {
+        URL.revokeObjectURL(src);
+        throw Error();
+      }
+      bytes += file.data.byteLength;
+      tracks.push({
+        src,
+        title: file.name.slice(0, 90),
+        artist: "Room upload",
+        art: tracks.length % 9,
+        duration,
+      });
+      files.push(file);
+      if (!host) {
+        for (const c of clients) send(c, { file });
+        broadcast();
+      } else if (latest) deliver(latest);
+    });
+    serial = work.catch(() => {});
+    return work;
+  }
+  function accept(c) {
+    if (host || clients.size >= 7) {
+      c.close();
+      return;
+    }
+    c.on("open", () => {
+      clients.add(c);
+      for (const file of files) send(c, { file });
+      broadcast();
+    });
+    c.on("data", (m) => {
+      if (!clients.has(c) || !m) return;
+      if (m.control) control(m.control);
+      if (m.clock) send(c, { now: Date.now() });
+      if (m.file) add(m.file).catch(() => send(c, { invalid: true }));
+    });
+    const drop = () => {
+      if (clients.delete(c)) broadcast();
+    };
+    c.on("close", drop);
+    c.on("error", drop);
+  }
+  function enter(data, cb) {
+    if (joining) return cb(null, "Already connecting…");
+    clear();
+    const code = data.create
+      ? crypto.randomUUID().slice(0, 8).toUpperCase()
+      : data.code;
+    if (!/^[A-F0-9]{8}$/.test(code))
+      return cb(null, "Check the 8-character room code.");
+    room = {
+      code,
+      index: data.index,
+      position: 0,
+      at: Date.now(),
+      playing: false,
+      count: 1,
+    };
+    joining = cb;
+    const id = "groovedeck-v1-" + code;
+    const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
+    timeout = setTimeout(
+      () => fail("Could not connect. Check the room code and network."),
+      20000,
+    );
+    function ready() {
+      clearTimeout(timeout);
+      joining = null;
+      cb(null);
+      handlers.connect();
+    }
+    p.on("error", (e) => {
+      if (p !== peer) return;
+      if (joining)
+        fail(
+          e.type === "peer-unavailable"
+            ? "Room unavailable. Is the host online?"
+            : "Connection failed. Please try again.",
+        );
+      else notice("Peer connection interrupted");
+    });
+    p.on("disconnected", () => {
+      if (peer === p && !p.destroyed) p.reconnect();
+    });
+    p.on("connection", (c) => {
+      if (peer === p && data.create) accept(c);
+      else c.close();
+    });
+    p.on("open", () => {
+      if (peer !== p || !joining) return;
+      if (data.create) {
+        ready();
+        broadcast();
+        return;
+      }
+      const c = (host = p.connect(id, { reliable: true }));
+      c.on("data", (m) => {
+        if (peer !== p || !m) return;
+        if (m.state) {
+          if (joining) ready();
+          deliver(m.state);
+        }
+        if (Number.isFinite(m.now) && ping) {
+          ping(null, m.now);
+          ping = null;
+        }
+        if (m.file)
+          add(m.file).catch(() => {
+            if (peer === p) fail("Cannot load a shared track on this device.");
+          });
+        if (m.invalid) notice("Host couldn't load that file. Try MP3.");
+      });
+      const end = () => {
+        if (peer === p) fail("Room closed or host disconnected.");
+      };
+      c.on("close", end);
+      c.on("error", end);
+    });
+  }
+  return {
+    connected: true,
+    on(k, f) {
+      handlers[k] = f;
+    },
+    timeout() {
+      return this;
+    },
+    emit(k, d, cb) {
+      if (k === "enter") enter(d, cb);
+      if (k === "leave") clear();
+      if (k === "control") {
+        if (host) send(host, { control: d });
+        else if (room) control(d);
+      }
+      if (k === "clock") {
+        if (host) {
+          ping = d;
+          send(host, { clock: true });
+        } else d(null, Date.now());
+      }
+    },
+    async share(file) {
+      const session = peer;
+      const item = {
+        name: file.name.replace(/\.[^.]+$/, ""),
+        type: file.type,
+        data: await file.arrayBuffer(),
+      };
+      if (!session || peer !== session) throw Error();
+      if (host) send(host, { file: item });
+      else await add(item);
+    },
+  };
+}

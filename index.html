@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>GrooveDeck™ — Listening Rooms</title>
+  <link rel="stylesheet" href="./style.css" />
+  <header>
+    <strong
+      ><svg
+        viewBox="0 0 44 36"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.4"
+      >
+        <g transform="skewX(-20) translate(7 0)">
+          <ellipse cx="11" cy="18" rx="9" ry="15" />
+          <ellipse cx="17" cy="18" rx="9" ry="15" />
+          <ellipse cx="23" cy="18" rx="9" ry="15" />
+        </g></svg
+      >GrooveDeck<sup>™</sup></strong
+    >
+    <nav id="lobby">
+      <button id="create" class="primary">
+        <i data-icon="plus"></i>Create room</button
+      ><button id="join">Join room</button>
+    </nav>
+    <nav id="room" hidden>
+      <button id="invite"></button><span id="members"></span
+      ><button id="leave">Leave</button>
+    </nav>
+    <div class="views">
+      <button id="wave" class="on"><i data-icon="wave"></i>Wave</button
+      ><button id="shelf"><i data-icon="shelf"></i>Shelf</button>
+    </div>
+    <button id="theme" aria-label="Toggle light mode">
+      <i data-icon="sun"></i>
+    </button>
+  </header>
+  <main id="stage" aria-label="Disc collection"></main>
+  <section id="ruler" aria-label="Track selector"></section>
+  <footer>
+    <section class="meta">
+      <div><b id="num"></b><span id="artist"></span></div>
+      <h1 id="title"></h1>
+    </section>
+    <section class="player">
+      <div class="buttons">
+        <button id="prev" aria-label="Previous track">
+          <i data-icon="back"></i>
+        </button>
+        <button id="play" aria-label="Play"></button>
+        <button id="next" aria-label="Next track">
+          <i data-icon="forward"></i>
+        </button>
+      </div>
+      <div class="time">
+        <span id="elapsed"></span
+        ><input
+          aria-label="Seek"
+          type="range"
+          id="seek"
+          min="0"
+          step=".01"
+          value="0"
+        /><span id="duration"></span>
+      </div>
+    </section>
+    <nav class="actions">
+      <button id="playlist"><i data-icon="list"></i>Playlist</button
+      ><button id="add" class="primary">
+        <i data-icon="plus"></i>Add song
+      </button>
+    </nav>
+  </footer>
+  <dialog id="modal">
+    <button id="close" aria-label="Close">✕</button>
+    <h2 id="heading"></h2>
+    <form id="form">
+      <label
+        >Room code or invite link<input
+          id="code"
+          required
+          autocomplete="off"
+          placeholder="Enter room code" /></label
+      ><button class="primary">Join room</button>
+    </form>
+    <div id="queue"></div>
+    <button id="upload" class="primary">+ Add song</button>
+    <p id="error"></p>
+  </dialog>
+  <input hidden id="files" type="file" accept="audio/*" multiple />
+  <button id="unlock" hidden>Tap to listen</button>
+  <div role="status" id="toast" hidden></div>
+  <audio id="audio" preload="auto"></audio>
+  <script src="./peerjs.min.js"></script>
+  <script type="module" src="./main.js"></script>
+</html>

@@ -1,0 +1,27 @@
+export const catalog = [
+  "Concrete Sky",
+  "Afterglow",
+  "Redline",
+  "Float",
+  "Tokyo Drift",
+  "Evergreen",
+  "Still Life",
+  "Undertow",
+  "Petal Rush",
+].map((title, i) => ({
+  title,
+  artist: [
+    "Forma",
+    "Vesper",
+    "Rally Club",
+    "Cloud Nine",
+    "Kairo",
+    "Canopy",
+    "Marble",
+    "Tidepool",
+    "Neon Bloom",
+  ][i],
+  art: i,
+  src: "./clip" + i + ".mp3",
+  duration: 12,
+}));
