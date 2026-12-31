@@ -1,3 +1,4 @@
+import { cacheAudio } from "./resume.js";
 import { videoTrack, insertion } from "./videos.js?v=5";
 import { catalog } from "./catalog.js";
 
@@ -32,8 +33,10 @@ export function createRooms(notice) {
   }
   function fail(reason) {
     const cb = joining;
+    const lostGuest = !!host && !joining;
     clear();
-    if (cb) cb(null, reason);
+    if (lostGuest && handlers.retry) handlers.retry(reason);
+    else if (cb) cb(null, reason);
     else {
       handlers.state({
         tracks: catalog,
@@ -244,11 +247,31 @@ export function createRooms(notice) {
         URL.revokeObjectURL(src);
         throw Error();
       }
+      let cacheId;
+      if (!host && typeof window !== "undefined") {
+        cacheId = crypto.randomUUID();
+        try {
+          await cacheAudio(cacheId, {
+            data: file.data,
+            name: file.name,
+            type: file.type,
+          });
+        } catch {
+          notice(
+            "Browser storage unavailable. This upload won't survive a refresh.",
+          );
+        }
+        if (session !== peer) {
+          URL.revokeObjectURL(src);
+          return;
+        }
+      }
       bytes += file.data.byteLength;
       const request = host ? !!file.request : true;
       place(
         {
           request,
+          cacheId,
           src,
           title: file.name.slice(0, 90),
           artist: "Room upload",
@@ -291,9 +314,10 @@ export function createRooms(notice) {
   function enter(data, cb) {
     if (joining) return cb(null, "Already connecting…");
     clear();
-    const code = data.create
-      ? crypto.randomUUID().slice(0, 8).toUpperCase()
-      : data.code;
+    const code =
+      data.create && !data.restore
+        ? crypto.randomUUID().slice(0, 8).toUpperCase()
+        : data.code;
     if (!/^[A-F0-9]{8}$/.test(code))
       return cb(null, "Check the 8-character room code.");
     room = {
@@ -337,8 +361,38 @@ export function createRooms(notice) {
     p.on("open", () => {
       if (peer !== p || !joining) return;
       if (data.create) {
+        const saved = data.restore;
+        if (saved) {
+          for (const entry of saved.queue) {
+            if (entry.video) {
+              const t = videoTrack(entry, tracks.length);
+              if (!t) continue;
+              t.request = entry.request;
+              tracks.push(t);
+              files.push(t);
+            } else if (entry.file) {
+              const { file, ...t } = entry;
+              t.src = URL.createObjectURL(
+                new Blob([file.data], { type: file.type }),
+              );
+              bytes += file.data.byteLength;
+              tracks.push(t);
+              files.push({ ...file, request: t.request });
+            }
+          }
+        }
         ready();
-        broadcast();
+        if (saved && tracks[saved.index]) {
+          const elapsed =
+            saved.playing && !saved.waiting
+              ? (Date.now() - saved.at) / 1000
+              : 0;
+          control({
+            index: saved.index,
+            playing: saved.playing,
+            position: saved.position + elapsed,
+          });
+        } else broadcast();
         return;
       }
       const c = (host = p.connect(id, {
@@ -347,6 +401,11 @@ export function createRooms(notice) {
       }));
       c.on("data", (m) => {
         if (peer !== p || !m) return;
+        if (m.closed) {
+          clear();
+          handlers.closed?.();
+          return;
+        }
         if (m.state) {
           if (joining) ready();
           deliver(m.state);
@@ -380,7 +439,11 @@ export function createRooms(notice) {
     },
     emit(k, d, cb) {
       if (k === "enter") enter(d, cb);
-      if (k === "leave") clear();
+      if (k === "leave") {
+        if (!host) for (const c of clients) send(c, { closed: true });
+        clear();
+      }
+      if (k === "unload") clear();
       if (k === "playlist" && room && !host && Array.isArray(d))
         addVideo(d.slice(0, 100));
       if (k === "video" && room && !Array.isArray(d)) {

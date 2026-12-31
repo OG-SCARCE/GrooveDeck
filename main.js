@@ -1,10 +1,11 @@
+import { remember, readSession, forget, hydrate, prune } from "./resume.js";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=5";
 import { youtube, readPlaylist } from "./player.js?v=5";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=5")).createRooms(notice),
+    : (await import("./rooms.js?v=7")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -146,9 +147,72 @@ function clock() {
 setInterval(() => {
   if (socket.connected) clock();
 }, 15000);
+let reconnecting = false,
+  attempt = 0,
+  retryTimer,
+  attemptId = 0,
+  storageWarning = false;
+function stopRetry() {
+  clearTimeout(retryTimer);
+  reconnecting = false;
+  attempt = 0;
+  attemptId++;
+}
+function recover(code, saved) {
+  if (!code) return;
+  reconnecting = true;
+  $("abortResume").hidden = false;
+  $("boot").hidden = false;
+  $("boot").classList.remove("done");
+  $("bootStatus").textContent = "Reconnecting · " + code;
+  const id = ++attemptId;
+  const retry = () => {
+    if (id !== attemptId) return;
+    if (++attempt >= 9) {
+      if (socket.share) socket.emit("unload");
+      apply(solo());
+      stopRetry();
+      dismissBoot();
+      $("code").value = code;
+      open(true);
+      $("error").textContent =
+        "Unable to reconnect. Check the host tab and try again.";
+      return;
+    }
+    retryTimer = setTimeout(
+      () => recover(code, saved),
+      Math.min(3500, 500 * attempt),
+    );
+  };
+  if (!socket.connected) return retry();
+  const restore = socket.share && saved?.host ? saved : null;
+  socket
+    .timeout(6500)
+    .emit(
+      "enter",
+      { code, create: !!restore, restore, resumeKey: saved?.resumeKey },
+      (err, msg) => {
+        if (id !== attemptId) return;
+        if (err || msg) return retry();
+        // Wait for the complete queue before revealing the player.
+        retryTimer = setTimeout(retry, 60000);
+      },
+    );
+}
+socket.on("retry", () => {
+  if (!state.code || reconnecting) return;
+  const code = state.code;
+  apply({ ...state, playing: false, position: position() });
+  recover(code, null);
+});
+socket.on("closed", () => {
+  leave();
+  notice("The host ended the room.");
+});
 socket.on("connect", () => {
   clock();
-  if (state.code) enter(state.code);
+  if (!socket.share && state.code && !reconnecting)
+    recover(state.code, readSession(state.code));
 });
 socket.on("disconnect", () => {
   if (state.code) {
@@ -157,7 +221,23 @@ socket.on("disconnect", () => {
     notice("Reconnecting…");
   }
 });
-socket.on("state", apply);
+socket.on("state", (s) => {
+  if (s.code) {
+    if (reconnecting) {
+      stopRetry();
+      dismissBoot();
+    }
+    try {
+      remember(s);
+    } catch {
+      if (!storageWarning) {
+        storageWarning = true;
+        notice("Browser storage is unavailable. Refresh recovery is off.");
+      }
+    }
+  }
+  apply(s);
+});
 function enter(code, create = false) {
   if (!socket.connected) {
     return notice("Waiting for connection");
@@ -181,6 +261,8 @@ function enter(code, create = false) {
     });
 }
 function leave() {
+  stopRetry();
+  forget(state.code);
   socket.emit("leave");
   history.replaceState(null, "", location.pathname);
   apply(solo());
@@ -212,7 +294,11 @@ function apply(s) {
   $("room").hidden = !s.code;
   $("lobby").hidden = !!s.code;
   if (s.code) {
-    history.replaceState(null, "", location.pathname + "?room=" + s.code);
+    history.replaceState(
+      { room: s.code },
+      "",
+      location.pathname + "?room=" + s.code,
+    );
     $("invite").textContent = s.code;
     $("invite").insertAdjacentHTML("beforeend", icon("copy"));
     $("members").textContent = s.count + " listening";
@@ -287,7 +373,9 @@ function cover(el, t) {
     "url(https://i.ytimg.com/vi/" + t.video + "/hqdefault.jpg)";
   // YouTube pads 16:9 artwork inside a 4:3 hqdefault image. Crop the
   // padding at both edges of the disc without stretching the artwork.
-  el.style.backgroundSize = el.classList.contains("disc") ? "auto 135%" : "cover";
+  el.style.backgroundSize = el.classList.contains("disc")
+    ? "auto 135%"
+    : "cover";
   el.style.backgroundPosition = "center";
 }
 function render(rebuild = false) {
@@ -366,7 +454,8 @@ function render(rebuild = false) {
         if (title && song.isConnected) {
           song.children[1].textContent = pad(i + 1) + "  " + title;
           el.ariaLabel = title;
-          if (track().src === t.src) $("title").title=$("title").textContent = title;
+          if (track().src === t.src)
+            $("title").title = $("title").textContent = title;
         }
       });
 
@@ -686,10 +775,66 @@ async function upload(files) {
     }
   }
 }
+$("abortResume").onclick = () => {
+  forget(state.code || code);
+  leave();
+  dismissBoot();
+};
+function dismissBoot(after) {
+  $("abortResume").hidden = true;
+  const boot = $("boot");
+  const delay = matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? 0
+    : Math.max(
+        0,
+        1450 -
+          (performance.now() -
+            (performance.getEntriesByName("first-contentful-paint")[0]
+              ?.startTime ?? performance.now())),
+      );
+  setTimeout(() => {
+    if (reconnecting) return;
+    boot.classList.add("done");
+    setTimeout(() => {
+      if (!reconnecting) {
+        boot.hidden = true;
+        after?.();
+      }
+    }, 360);
+  }, delay);
+}
 apply(solo());
 tick();
 const code = new URLSearchParams(location.search).get("room");
-if (code) {
-  $("code").value = code;
-  open(true);
+const saved = code && history.state?.room === code && readSession(code);
+if (saved) {
+  reconnecting = true;
+  $("bootStatus").textContent = "Restoring · " + code;
+  const restored = socket.share && saved.host ? await hydrate(saved) : saved;
+  if (restored.missing) notice("Some uploads could not be restored.");
+  recover(code, restored);
+} else {
+  dismissBoot(() => {
+    if (code && !state.code && !modal.open) {
+      $("code").value = code;
+      open(true);
+    }
+  });
 }
+if (socket.share) prune();
+window.addEventListener("pagehide", () => {
+  if (state.code && state.isHost && !reconnecting) {
+    try {
+      remember({
+        ...state,
+        position: position(),
+        at: Date.now(),
+        waiting: state.playing,
+      });
+    } catch {}
+  }
+  if (socket.share) socket.emit("unload");
+});
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted && state.code) location.reload();
+});

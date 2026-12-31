@@ -5,7 +5,16 @@
     content="width=device-width,initial-scale=1"
   />
   <title>GrooveDeck™ — Listening Rooms</title>
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=7" />
+  <div id="boot" role="status" aria-live="polite">
+    <div class="bootWrap">
+      <div class="bootDisc" aria-hidden="true"></div>
+      <div class="bootName">GrooveDeck<sup>™</sup></div>
+      <div class="bootLine" aria-hidden="true"></div>
+      <div id="bootStatus">Loading discs</div>
+      <button id="abortResume" hidden>Leave room</button>
+    </div>
+  </div>
   <header>
     <strong
       ><svg
@@ -141,5 +150,5 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=6"></script>
+  <script type="module" src="./main.js?v=7"></script>
 </html>

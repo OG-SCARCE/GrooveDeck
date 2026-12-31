@@ -745,3 +745,140 @@ button:disabled {
     gap: 8px;
   }
 }
+
+#boot {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse 350px 270px at 50% 43%, #19191b, #070707);
+  color: #fafafa;
+  transition: opacity 0.34s ease;
+}
+#boot.done {
+  opacity: 0;
+  pointer-events: none;
+}
+.bootWrap {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  animation: needle-in 0.55s cubic-bezier(0.18, 0.72, 0.2, 1) both;
+}
+.bootDisc {
+  width: clamp(116px, 19vmin, 186px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      #0d0d0f 0 8%,
+      #aaa 8.5% 9%,
+      #202025 9.5% 13%,
+      #fff8 13.5%,
+      #222 14% 15%,
+      #ff582b 15.5% 23%,
+      #171719 23.5% 24%,
+      transparent 24.5% 66%,
+      #fff9 66.4%,
+      #2228 67%,
+      #e9e9e9 68%
+    ),
+    repeating-radial-gradient(circle, #0002 0 0.45px, transparent 1px 2px),
+    conic-gradient(
+      #777,
+      #fcfcfc 8%,
+      #b8d7f1 11%,
+      #54575d 18%,
+      #eee 25%,
+      #fcbd98 29%,
+      #bbb 32%,
+      #49494a 38%,
+      #fff 48%,
+      #838383 51%,
+      #eff 60%,
+      #aac6bb 63%,
+      #515155 69%,
+      #ddd 76%,
+      #ead3ee 80%,
+      #57575a 90%,
+      #eee 97%,
+      #777
+    );
+  box-shadow:
+    0 0 0 1px #fff9,
+    0 0 50px #fff1;
+  animation: boot-spin 2.4s linear infinite;
+}
+.bootDisc:before {
+  content: "";
+  display: block;
+  background: #151515;
+  width: 5%;
+  height: 5%;
+  border-radius: 50%;
+  margin: 21% auto;
+}
+.bootName {
+  font: 800 clamp(32px, 5vmin, 55px)/1 Arial;
+  letter-spacing: -0.065em;
+}
+.bootName sup {
+  vertical-align: top;
+  font-size: 0.33em;
+  margin-left: 4px;
+}
+.bootLine {
+  width: 85%;
+  height: 2px;
+  background: #292929;
+  overflow: hidden;
+  position: relative;
+}
+.bootLine:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #ff582b;
+  animation: boot-scan 1.25s ease-in-out infinite;
+}
+#bootStatus {
+  color: #aaa;
+  font: 11px monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.17em;
+}
+@keyframes needle-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes boot-scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #boot {
+    transition: none;
+  }
+  .bootWrap,
+  .bootDisc,
+  .bootLine:before {
+    animation: none;
+  }
+}
