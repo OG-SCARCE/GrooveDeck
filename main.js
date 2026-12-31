@@ -285,7 +285,9 @@ function cover(el, t) {
   if (!t.video) return;
   el.style.backgroundImage =
     "url(https://i.ytimg.com/vi/" + t.video + "/hqdefault.jpg)";
-  el.style.backgroundSize = "cover";
+  // YouTube pads 16:9 artwork inside a 4:3 hqdefault image. Crop the
+  // padding at both edges of the disc without stretching the artwork.
+  el.style.backgroundSize = el.classList.contains("disc") ? "auto 135%" : "cover";
   el.style.backgroundPosition = "center";
 }
 function render(rebuild = false) {
