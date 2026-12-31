@@ -1,6 +1,10 @@
+import { videoId } from "./videos.js";
+import { youtube } from "./player.js";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
-  socket = window.io ? io() : (await import("./rooms.js?v=2")).createRooms(notice),
+  socket = window.io
+    ? io()
+    : (await import("./rooms.js?v=3")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -27,6 +31,8 @@ const solo = () => ({
   position: 0,
   at: Date.now(),
 });
+let pendingVideo = null,
+  videoLength = 0;
 let state = solo(),
   offset = 0,
   shelf = false,
@@ -69,7 +75,25 @@ function step(delta) {
 function toggle() {
   control(state.index, !state.playing, position());
 }
+const yt = youtube({
+  notice,
+  position,
+  playing: () => state.playing,
+  change: (play, pos) => control(state.index, play, pos),
+  ended: () => socket.emit("ended", state.index),
+  duration: (n) => {
+    videoLength = n;
+    $("duration").textContent = time(n);
+    $("seek").max = n;
+    $("seek").disabled = false;
+  },
+  metadata: (title, artist) => {
+    $("title").textContent = title;
+    $("artist").textContent = artist || "YouTube";
+  },
+});
 function sync() {
+  if (track().video) return yt.sync();
   if (audio.readyState && Math.abs(audio.currentTime - position()) > 0.27)
     audio.currentTime = position();
   if (state.playing && audio.paused && !audio.ended) {
@@ -115,18 +139,28 @@ socket.on("disconnect", () => {
 });
 socket.on("state", (s) => {
   apply(s);
+  if (pendingVideo && s.code) {
+    const item = pendingVideo;
+    pendingVideo = null;
+    socket.emit("video", item);
+  }
   if (pendingFiles.length) {
     upload(pendingFiles);
     pendingFiles = [];
   }
 });
 function enter(code, create = false) {
-  if (!socket.connected) return notice("Waiting for connection");
+  if (!socket.connected) {
+    pendingVideo = null;
+    pendingFiles = [];
+    return notice("Waiting for connection");
+  }
   socket
     .timeout(5000)
     .emit("enter", { code, create, index: state.index }, (err, msg) => {
       if (err || msg) {
         pendingFiles = [];
+        pendingVideo = null;
         if (modal.open) $("error").textContent = msg || "Connection timed out";
         else notice(msg || "Connection timed out");
         if (state.code === code && msg) leave();
@@ -147,7 +181,13 @@ function leave() {
   apply(solo());
 }
 function apply(s) {
+  const added =
+    s.code &&
+    s.code === state.code &&
+    s.tracks.length > state.tracks.length &&
+    s.tracks.at(-1).video;
   state = s;
+  if (added) notice("YouTube track added. Open Playlist to play.");
   $("room").hidden = !s.code;
   $("lobby").hidden = !!s.code;
   if (s.code) {
@@ -159,14 +199,20 @@ function apply(s) {
   const t = track();
   if (loaded !== t.src) {
     loaded = t.src;
-    audio.src = t.src;
+    audio.pause();
+    $("unlock").hidden = true;
+    videoLength = 0;
+    yt.select(t.video);
+    if (!t.video) audio.src = t.src;
   }
   $("title").textContent = t.title;
   $("title").title = t.title;
   $("artist").textContent = t.artist;
   $("num").textContent = pad(s.index + 1) + " / " + pad(s.tracks.length);
-  $("duration").textContent = time(t.duration);
-  $("seek").max = t.duration;
+  const length = t.video ? videoLength : t.duration;
+  $("duration").textContent = length ? time(length) : "–:––";
+  $("seek").disabled = !length;
+  $("seek").max = length || 1;
   $("play").innerHTML = icon(s.playing ? "pause" : "play");
   $("play").ariaLabel = s.playing ? "Pause" : "Play";
   const key = s.tracks.map((t) => t.src).join();
@@ -180,8 +226,8 @@ function apply(s) {
 function render(rebuild = false) {
   const stage = $("stage"),
     ruler = $("ruler"),
-    w = stage.clientWidth,
-    h = stage.clientHeight,
+    w = stage.clientWidth || $("screen").clientWidth,
+    h = stage.clientHeight || $("screen").clientHeight,
     n = state.tracks.length;
   const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * 0.81),
     step = Math.min(145, w / (w < 720 ? 5 : 10));
@@ -232,7 +278,9 @@ function render(rebuild = false) {
     const song = document.createElement("button");
     song.className = "song" + (!a ? " on" : "");
     song.innerHTML =
-      '<i class="art"></i><span></span><small>' + time(t.duration) + "</small>";
+      '<i class="art"></i><span></span><small>' +
+      (t.video ? "YouTube" : time(t.duration)) +
+      "</small>";
     song.style.setProperty("--art", art);
     song.children[1].textContent = t.title;
     song.onclick = () => {
@@ -261,7 +309,7 @@ $("seek").onchange = (e) => {
 };
 function tick() {
   const seek = $("seek");
-  if (!seeking) seek.value = position();
+  if (!seeking) seek.value = seek.disabled ? 0 : position();
   $("elapsed").textContent = time(+seek.value);
   seek.style.setProperty("--p", (100 * seek.value) / seek.max + "%");
   requestAnimationFrame(tick);
@@ -287,7 +335,7 @@ $("stage").onwheel = (e) => {
   }
 };
 window.onkeydown = (e) => {
-  if (modal.open || e.target.tagName === "INPUT") return;
+  if (library.open || modal.open || e.target.tagName === "INPUT") return;
   if (e.key === "ArrowLeft") step(-1);
   if (e.key === "ArrowRight") step(1);
   if (e.code === "Space" && e.target.tagName !== "BUTTON") {
@@ -321,12 +369,81 @@ $("invite").onclick = async () => {
     prompt("Copy this link", location.href);
   }
 };
-$("add").onclick = $("upload").onclick = () => $("files").click();
+const library = $("library"),
+  query = $("query");
+$("add").onclick = $("upload").onclick = () => {
+  modal.close();
+  library.showModal();
+  query.focus();
+};
+$("dismiss").onclick = () => library.close();
+$("local").onclick = () => $("files").click();
+function updateQuery() {
+  const input = query.value.trim();
+  $("find").textContent = videoId(input) ? "Add to playlist" : "Search ↗";
+  $("hint").textContent = videoId(input)
+    ? "Ready to add. Select the track in Playlist to start listening."
+    : "Search opens YouTube Music in a new tab. Choose Share → Copy link, then paste it here.";
+}
+query.oninput = updateQuery;
+updateQuery();
+$("search").onsubmit = async (e) => {
+  e.preventDefault();
+  const input = query.value.trim();
+  if (!input) return;
+  const video = videoId(input);
+  if (!video) {
+    if (/^https?:/i.test(input)) {
+      $("hint").textContent =
+        "Paste a single YouTube Music or YouTube song link.";
+      return;
+    }
+    window.open(
+      "https://music.youtube.com/search?q=" + encodeURIComponent(input),
+      "_blank",
+      "noopener,noreferrer",
+    );
+    query.select();
+    return;
+  }
+  const code = state.code;
+  if (state.tracks.length >= 100) {
+    $("hint").textContent = "Playlist full";
+    return;
+  }
+  $("find").disabled = true;
+  $("hint").textContent = "Looking up track…";
+  const item = { video };
+  try {
+    const url = new URL("https://www.youtube.com/oembed");
+    url.searchParams.set("url", "https://www.youtube.com/watch?v=" + video);
+    url.searchParams.set("format", "json");
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(4000),
+      credentials: "omit",
+    });
+    if (res.ok) item.title = (await res.json()).title;
+  } catch {
+  } finally {
+    $("find").disabled = false;
+  }
+  if (!library.open || input !== query.value.trim() || state.code !== code)
+    return;
+  library.close();
+  query.value = "";
+  updateQuery();
+  if (!code) {
+    pendingVideo = item;
+    enter(null, true);
+  } else socket.emit("video", item);
+};
+
 $("files").onchange = (e) => {
   const files = [...e.target.files];
   e.target.value = "";
   if (!files.length) return;
   modal.close();
+  library.close();
   if (!state.code) {
     pendingFiles = files;
     enter(null, true);

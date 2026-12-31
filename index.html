@@ -5,7 +5,7 @@
     content="width=device-width,initial-scale=1"
   />
   <title>GrooveDeck™ — Listening Rooms</title>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=3" />
   <header>
     <strong
       ><svg
@@ -39,6 +39,7 @@
     </button>
   </header>
   <main id="stage" aria-label="Disc collection"></main>
+  <section id="screen" hidden><div id="frame"></div></section>
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
@@ -90,10 +91,27 @@
     <button id="upload" class="primary">+ Add song</button>
     <p id="error"></p>
   </dialog>
+  <dialog id="library">
+    <button id="dismiss" aria-label="Close">✕</button>
+    <h2>Add song</h2>
+    <form id="search">
+      <label for="query">YouTube Music</label>
+      <input
+        id="query"
+        type="search"
+        required
+        placeholder="Song, artist or YouTube Music link"
+        autocomplete="off"
+      />
+      <button class="primary" id="find">Search</button>
+    </form>
+    <p id="hint" role="status"></p>
+    <button id="local">Upload audio file</button>
+  </dialog>
   <input hidden id="files" type="file" accept="audio/*" multiple />
   <button id="unlock" hidden>Tap to listen</button>
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=2"></script>
+  <script type="module" src="./main.js?v=3"></script>
 </html>

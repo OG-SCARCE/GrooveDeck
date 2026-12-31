@@ -1,3 +1,4 @@
+import { videoTrack } from "./videos.js";
 import { catalog } from "./catalog.js";
 
 // The host owns the playback clock. Only send track numbers over the wire,
@@ -61,7 +62,7 @@ export function createRooms(notice) {
     handlers.state({ ...s, code: room.code, tracks: [...tracks] });
   }
   function send(c, m) {
-    if (!m.file) {
+    if (!m.file && !m.video) {
       if (c.open) c.send(m);
       return;
     }
@@ -69,6 +70,10 @@ export function createRooms(notice) {
     const file = m.file;
     const work = (outbound.get(c) || Promise.resolve()).then(async () => {
       if (!c.open) return;
+      if (m.video) {
+        c.send({ video: m.video });
+        return;
+      }
       const data = new Uint8Array(file.data);
       c.send({
         start: true,
@@ -139,7 +144,7 @@ export function createRooms(notice) {
       position: Math.max(0, Math.min(duration, d.position)),
       at: Date.now(),
     });
-    if (room.playing)
+    if (room.playing && !tracks[d.index].video)
       timer = setTimeout(
         () =>
           control({
@@ -150,6 +155,20 @@ export function createRooms(notice) {
         (duration - room.position) * 1000,
       );
     broadcast();
+  }
+  function addVideo(item) {
+    const session = peer;
+    serial = serial.then(() => {
+      if (peer !== session || !peer) return;
+      const t = videoTrack(item, tracks.length);
+      if (!t) return notice("Invalid video or playlist full");
+      tracks.push(t);
+      files.push(t);
+      if (!host) {
+        for (const c of clients) send(c, { video: t });
+        broadcast();
+      } else if (latest) deliver(latest);
+    });
   }
   function add(file) {
     const session = peer;
@@ -213,13 +232,15 @@ export function createRooms(notice) {
     }
     c.on("open", () => {
       clients.add(c);
-      for (const file of files) send(c, { file });
+      for (const file of files)
+        send(c, file.video ? { video: file } : { file });
       broadcast();
     });
     c.on("data", (m) => {
       if (!clients.has(c) || !m) return;
       if (m.control) control(m.control);
       if (m.clock) send(c, { now: Date.now() });
+      if (m.video) addVideo(m.video);
       const file = receive(c, m);
       if (file) add(file).catch(() => send(c, { invalid: true }));
     });
@@ -246,7 +267,7 @@ export function createRooms(notice) {
       count: 1,
     };
     joining = cb;
-    const id = "groovedeck-v2-" + code;
+    const id = "groovedeck-v3-" + code;
     const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
     timeout = setTimeout(
       () => fail("Could not connect. Check the room code and network."),
@@ -296,6 +317,7 @@ export function createRooms(notice) {
           ping(null, m.now);
           ping = null;
         }
+        if (m.video) addVideo(m.video);
         const file = receive(c, m);
         if (file)
           add(file).catch(() => {
@@ -321,6 +343,12 @@ export function createRooms(notice) {
     emit(k, d, cb) {
       if (k === "enter") enter(d, cb);
       if (k === "leave") clear();
+      if (k === "video" && room) {
+        if (host) send(host, { video: d });
+        else addVideo(d);
+      }
+      if (k === "ended" && !host && room?.playing && room.index === d)
+        control({ index: (d + 1) % tracks.length, playing: true, position: 0 });
       if (k === "control") {
         if (host) send(host, { control: d });
         else if (room) control(d);
