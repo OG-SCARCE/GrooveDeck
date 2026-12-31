@@ -1,10 +1,10 @@
 import { videoId } from "./videos.js";
-import { youtube } from "./player.js";
+import { youtube } from "./player.js?v=4";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=3")).createRooms(notice),
+    : (await import("./rooms.js?v=4")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -49,7 +49,7 @@ const position = () =>
     Math.max(
       0,
       state.position +
-        (state.playing
+        (state.playing && !state.waiting
           ? (Date.now() + (state.code ? offset : 0) - state.at) / 1000
           : 0),
     ),
@@ -79,6 +79,8 @@ const yt = youtube({
   notice,
   position,
   playing: () => state.playing,
+  waiting: () => state.waiting,
+  started: () => socket.emit("started", state.index),
   change: (play, pos) => control(state.index, play, pos),
   ended: () => socket.emit("ended", state.index),
   duration: (n) => {

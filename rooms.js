@@ -139,6 +139,11 @@ export function createRooms(notice) {
     const duration = tracks[d.index].duration;
     clearTimeout(timer);
     Object.assign(room, {
+      waiting: Boolean(
+        tracks[d.index].video &&
+        d.playing &&
+        (room.index !== d.index || !room.playing || room.waiting),
+      ),
       index: d.index,
       playing: d.playing,
       position: Math.max(0, Math.min(duration, d.position)),
@@ -346,6 +351,11 @@ export function createRooms(notice) {
       if (k === "video" && room) {
         if (host) send(host, { video: d });
         else addVideo(d);
+      }
+      if (k === "started" && !host && room?.waiting && room.index === d) {
+        room.waiting = false;
+        room.at = Date.now();
+        broadcast();
       }
       if (k === "ended" && !host && room?.playing && room.index === d)
         control({ index: (d + 1) % tracks.length, playing: true, position: 0 });

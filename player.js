@@ -25,6 +25,8 @@ export function youtube({
   notice,
   position,
   playing,
+  waiting,
+  started,
   change,
   ended,
   duration,
@@ -49,6 +51,10 @@ export function youtube({
       return;
     }
     if (blocked || status === 3) return;
+    if (status === 1 && waiting()) {
+      started();
+      return;
+    }
     const target = position();
     if (status !== 1 && !requested) {
       requested = true;
