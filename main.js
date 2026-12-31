@@ -1,11 +1,11 @@
-import { remember, readSession, forget, hydrate, prune } from "./resume.js";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=8";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=5";
 import { youtube, readPlaylist } from "./player.js?v=5";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=7")).createRooms(notice),
+    : (await import("./rooms.js?v=8")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -133,6 +133,8 @@ $("unlock").onclick = sync;
 audio.onloadedmetadata = sync;
 audio.onended = () => {
   if (!state.code && state.playing) step(1);
+  else if (socket.share && state.code && !track().video)
+    socket.emit("audioEnd", state.index);
 };
 audio.onerror = () => notice("Cannot play this audio file");
 setInterval(() => {
@@ -193,6 +195,9 @@ function recover(code, saved) {
       { code, create: !!restore, restore, resumeKey: saved?.resumeKey },
       (err, msg) => {
         if (id !== attemptId) return;
+        if (msg === "Host already active" && saved?.host && attempt >= 1) {
+          saved = { ...saved, host: false };
+        }
         if (err || msg) return retry();
         // Wait for the complete queue before revealing the player.
         retryTimer = setTimeout(retry, 60000);
@@ -204,6 +209,9 @@ socket.on("retry", () => {
   const code = state.code;
   apply({ ...state, playing: false, position: position() });
   recover(code, null);
+});
+socket.on("switching", () => {
+  $("members").textContent = "Switching host…";
 });
 socket.on("closed", () => {
   leave();
@@ -255,7 +263,7 @@ function enter(code, create = false) {
       if (create)
         notice(
           socket.share
-            ? "Keep this tab open. Tap the code to invite friends."
+            ? "Room created. Tap the code to invite friends."
             : "Room created. Tap the code to copy the invite link.",
         );
     });
@@ -302,6 +310,7 @@ function apply(s) {
     $("invite").textContent = s.code;
     $("invite").insertAdjacentHTML("beforeend", icon("copy"));
     $("members").textContent = s.count + " listening";
+    $("hostBadge").hidden = !s.isHost;
   }
   const t = track();
   if (loaded !== t.src) {

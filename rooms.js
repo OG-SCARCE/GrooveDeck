@@ -1,4 +1,4 @@
-import { cacheAudio } from "./resume.js";
+import { cacheAudio } from "./resume.js?v=8";
 import { videoTrack, insertion } from "./videos.js?v=5";
 import { catalog } from "./catalog.js";
 
@@ -19,10 +19,23 @@ export function createRooms(notice) {
     bytes = 0,
     latest,
     serial = Promise.resolve();
+  let endedIndex = -1,
+    handoff,
+    alias,
+    clockOffset = 0,
+    roster = [],
+    activeState,
+    watchdog,
+    probeTimer;
   const max = 25 * 1024 * 1024;
   function clear() {
     clearTimeout(timer);
     clearTimeout(timeout);
+    clearInterval(watchdog);
+    stopHandoff();
+    activeState = null;
+    roster = [];
+    clockOffset = 0;
     const old = peer;
     peer = host = room = joining = latest = ping = null;
     serial = Promise.resolve();
@@ -63,6 +76,13 @@ export function createRooms(notice) {
     latest = s;
     if (s.total !== tracks.length || (tracks.length && !tracks[s.index]))
       return;
+    if (
+      s.index !== activeState?.index ||
+      !s.playing ||
+      s.at !== activeState?.at
+    )
+      endedIndex = -1;
+    activeState = s;
     handlers.state({
       ...s,
       isHost: !host,
@@ -145,7 +165,10 @@ export function createRooms(notice) {
   function broadcast() {
     room.total = tracks.length;
     room.count = clients.size + 1;
-    for (const c of clients) send(c, { state: { ...room } });
+    const members = [...clients].sort((a, b) => a.joined - b.joined);
+    room.order = members.map((c) => c.peer);
+    for (const [rank, c] of members.entries())
+      send(c, { state: { ...room, rank } });
     deliver({ ...room });
   }
   function control(d) {
@@ -188,6 +211,7 @@ export function createRooms(notice) {
         : host
           ? tracks.length
           : insertion(tracks, room.index, t.request);
+    if (!host) room.revision = crypto.randomUUID();
     tracks.splice(pos, 0, t);
     files.splice(pos, 0, entry);
     if (!host) {
@@ -292,9 +316,17 @@ export function createRooms(notice) {
       return;
     }
     c.on("open", () => {
+      const rank = roster.indexOf(c.peer);
+      if (rank === -1) roster.push(c.peer);
+      c.joined = roster.indexOf(c.peer);
       clients.add(c);
-      for (const file of files)
-        send(c, file.video ? { video: file } : { file });
+      if (c.metadata?.revision && c.metadata.revision !== room.revision) {
+        send(c, { refresh: true });
+        return;
+      }
+      if (!c.metadata?.revision)
+        for (const file of files)
+          send(c, file.video ? { video: file } : { file });
       broadcast();
     });
     c.on("data", (m) => {
@@ -327,9 +359,10 @@ export function createRooms(notice) {
       at: Date.now(),
       playing: false,
       count: 1,
+      revision: data.restore?.revision || crypto.randomUUID(),
     };
     joining = cb;
-    const id = "groovedeck-v5-" + code;
+    const id = "groovedeck-v8-" + code;
     const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
     timeout = setTimeout(
       () => fail("Could not connect. Check the room code and network."),
@@ -343,11 +376,17 @@ export function createRooms(notice) {
     }
     p.on("error", (e) => {
       if (p !== peer) return;
+      if (handoff && e.type === "peer-unavailable") {
+        scheduleProbe();
+        return;
+      }
       if (joining)
         fail(
-          e.type === "peer-unavailable"
-            ? "Room unavailable. Is the host online?"
-            : "Connection failed. Please try again.",
+          e.type === "unavailable-id" && data.restore
+            ? "Host already active"
+            : e.type === "peer-unavailable"
+              ? "Room unavailable. Is the host online?"
+              : "Connection failed. Please try again.",
         );
       else notice("Peer connection interrupted");
     });
@@ -395,39 +434,186 @@ export function createRooms(notice) {
         } else broadcast();
         return;
       }
-      const c = (host = p.connect(id, {
-        reliable: true,
-        serialization: "json",
-      }));
-      c.on("data", (m) => {
-        if (peer !== p || !m) return;
-        if (m.closed) {
-          clear();
-          handlers.closed?.();
-          return;
-        }
-        if (m.state) {
-          if (joining) ready();
-          deliver(m.state);
-        }
-        if (Number.isFinite(m.now) && ping) {
-          ping(null, m.now);
-          ping = null;
-        }
-        if (m.video && !Array.isArray(m.video)) addVideo(m.video, m.slot);
-        const file = receive(c, m);
-        if (file)
-          add(file).catch(() => {
-            if (peer === p) fail("Cannot load a shared track on this device.");
-          });
-        if (m.invalid) notice("Host couldn't load that file. Try MP3.");
-      });
-      const end = () => {
-        if (peer === p) fail("Room closed or host disconnected.");
-      };
-      c.on("close", end);
-      c.on("error", end);
+      follow(p, id, ready);
     });
+  }
+
+  // Keep audio URLs and the active player intact while the room address moves.
+  function stopHandoff() {
+    clearTimeout(probeTimer);
+    if (!handoff) return;
+    clearTimeout(handoff.election);
+    clearTimeout(handoff.expire);
+    handoff = null;
+    alias?.destroy();
+    alias = null;
+  }
+  function scheduleProbe(delay = 1400) {
+    if (!handoff) return;
+    clearTimeout(probeTimer);
+    probeTimer = setTimeout(() => {
+      if (!handoff || host?.open) return;
+      follow(peer, handoff.id);
+    }, delay);
+  }
+  function migrate(id, explicit) {
+    if (handoff) return;
+    if (!activeState || activeState.total !== tracks.length)
+      return fail("Room connection interrupted");
+    const rank = Math.max(0, activeState.rank || 0);
+    clearInterval(watchdog);
+    handoff = { id };
+    host.close();
+    handlers.switching?.();
+    if (endedIndex === activeState.index) advanceLocally();
+    // A normal reload gets a short window to reclaim the address. On Leave,
+    // the oldest live listener can claim it immediately. Later listeners
+    // try in order only if the previous candidate is unavailable.
+    handoff.election = setTimeout(claim, (explicit ? 150 : 4500) + rank * 4000);
+    handoff.expire = setTimeout(() => fail("Unable to reach room"), 60000);
+    scheduleProbe(explicit ? 1600 : 1100);
+  }
+  function advanceLocally() {
+    if (!activeState?.playing || !tracks.length) return;
+    const index = (activeState.index + 1) % tracks.length;
+    deliver({
+      ...activeState,
+      index,
+      at: Date.now() + clockOffset,
+      position: 0,
+      waiting: !!tracks[index].video,
+      playing: tracks.length > 1,
+    });
+  }
+  function claim() {
+    if (!handoff || alias || host?.open) return;
+    const candidate = (alias = new Peer(handoff.id, { secure: true }));
+    candidate.on("error", () => {
+      if (candidate !== alias) return;
+      alias = null;
+      candidate.destroy();
+      if (handoff) {
+        handoff.election = setTimeout(claim, 3200);
+        scheduleProbe(100);
+      }
+    });
+    candidate.on("open", () => {
+      if (candidate !== alias || !handoff) return;
+      const old = peer;
+      peer = candidate;
+      alias = null;
+      stopHandoff();
+      host = null;
+      ping = null;
+      old.destroy();
+      const s = activeState;
+      roster = (s.order || []).filter((id) => id !== old.id);
+      const elapsed =
+        s.playing && !s.waiting ? (Date.now() + clockOffset - s.at) / 1000 : 0;
+      room = { ...s, code: room.code, at: Date.now() };
+      delete room.rank;
+      clockOffset = 0;
+      handlers.connect();
+      if (tracks[s.index]) {
+        control({
+          index: s.index,
+          playing: s.playing,
+          position: s.position + elapsed,
+        });
+      } else broadcast();
+      notice("You're now the host");
+      // Upload bytes already reside on every listener. Persist only the
+      // promoted host's copy for same-tab refresh recovery.
+      for (const [i, file] of files.entries()) {
+        if (file.video || typeof window === "undefined") continue;
+        const track = tracks[i],
+          cacheId = crypto.randomUUID();
+        cacheAudio(cacheId, {
+          data: file.data,
+          name: file.name,
+          type: file.type,
+        })
+          .then(() => {
+            if (peer !== candidate) return;
+            track.cacheId = cacheId;
+            deliver({ ...room });
+          })
+          .catch(() => notice("Uploads may not survive a refresh"));
+      }
+    });
+    candidate.on("connection", (c) => {
+      if (peer === candidate) accept(c);
+      else c.close();
+    });
+    candidate.on("disconnected", () => {
+      if (peer === candidate && !candidate.destroyed) candidate.reconnect();
+    });
+  }
+  function follow(p, id, ready) {
+    const previous = host;
+    const c = (host = p.connect(id, {
+      reliable: true,
+      serialization: "json",
+      metadata: handoff ? { revision: activeState.revision } : {},
+    }));
+    if (previous && previous !== c) previous.close();
+    if (handoff) scheduleProbe(8500);
+    // A closed tab can leave a WebRTC channel apparently open for seconds.
+    // Count consecutive unanswered probes so a suspended guest can wake safely.
+    let missed = 0, watching = false;
+    c.on("data", (m) => {
+      if (peer !== p || host !== c || !m) return;
+      missed = 0;
+      if (m.departing || m.closed || m.unloading) {
+        migrate(id, !m.unloading);
+        return;
+      }
+      if (m.refresh) {
+        fail("Refreshing queue");
+        return;
+      }
+      if (m.state) {
+        if (joining) ready();
+        if (handoff) {
+          stopHandoff();
+          handlers.connect();
+          notice("Room reconnected");
+        }
+        if (!watching) {
+          watching = true;
+          clearInterval(watchdog);
+          watchdog = setInterval(() => {
+            if (host !== c || handoff) return;
+            if (!c.open || missed >= 3) return migrate(id, false);
+            missed++;
+            send(c, { clock: true });
+          }, 1500);
+          watchdog.unref?.();
+        }
+        deliver(m.state);
+      }
+      if (Number.isFinite(m.now) && ping) {
+        clockOffset = m.now - (Date.now() + ping.start) / 2;
+        ping.callback(null, m.now);
+        ping = null;
+      }
+      if (m.video && !Array.isArray(m.video)) addVideo(m.video, m.slot);
+      const file = receive(c, m);
+      if (file)
+        add(file).catch(() => {
+          if (peer === p && host === c)
+            fail("Cannot load a shared track on this device.");
+        });
+      if (m.invalid) notice("Host couldn't load that file. Try MP3.");
+    });
+    const end = () => {
+      if (peer !== p || host !== c) return;
+      if (joining) return fail("Room unavailable. Is the host online?");
+      if (handoff) scheduleProbe();
+      else migrate(id, false);
+    };
+    c.on("close", end);
+    c.on("error", end);
   }
   return {
     connected: true,
@@ -439,11 +625,30 @@ export function createRooms(notice) {
     },
     emit(k, d, cb) {
       if (k === "enter") enter(d, cb);
+      if (host && k === "started" && handoff && activeState?.waiting)
+        deliver({
+          ...activeState,
+          waiting: false,
+          at: Date.now() + clockOffset,
+        });
+      if (
+        host &&
+        (k === "ended" || k === "audioEnd") &&
+        activeState?.index === d
+      ) {
+        endedIndex = d;
+        if (handoff) advanceLocally();
+      }
+      if (handoff && ["control", "playlist", "video"].includes(k))
+        return notice("Switching host. Try again shortly.");
       if (k === "leave") {
-        if (!host) for (const c of clients) send(c, { closed: true });
+        if (!host) for (const c of clients) send(c, { departing: true });
         clear();
       }
-      if (k === "unload") clear();
+      if (k === "unload") {
+        if (!host) for (const c of clients) send(c, { unloading: true });
+        clear();
+      }
       if (k === "playlist" && room && !host && Array.isArray(d))
         addVideo(d.slice(0, 100));
       if (k === "video" && room && !Array.isArray(d)) {
@@ -467,12 +672,13 @@ export function createRooms(notice) {
       }
       if (k === "clock") {
         if (host) {
-          ping = d;
+          ping = { callback: d, start: Date.now() };
           send(host, { clock: true });
         } else d(null, Date.now());
       }
     },
     async share(file) {
+      if (handoff) throw Error("Host switching");
       const session = peer;
       const item = {
         name: file.name.replace(/\.[^.]+$/, ""),
