@@ -61,7 +61,62 @@ export function createRooms(notice) {
     handlers.state({ ...s, code: room.code, tracks: [...tracks] });
   }
   function send(c, m) {
-    if (c.open) c.send(m);
+    if (!m.file) {
+      if (c.open) c.send(m);
+      return;
+    }
+    // Keep packets below the WebRTC message limit and serialize each peer's queue.
+    const file = m.file;
+    const work = (outbound.get(c) || Promise.resolve()).then(async () => {
+      if (!c.open) return;
+      const data = new Uint8Array(file.data);
+      c.send({
+        start: true,
+        size: data.length,
+        name: file.name,
+        type: file.type,
+      });
+      for (let i = 0; i < data.length; i += 8192) {
+        while (c.open && c.dataChannel.bufferedAmount > 256 * 1024)
+          await new Promise((r) => setTimeout(r, 20));
+        if (!c.open) return;
+        c.send({
+          part: btoa(String.fromCharCode(...data.subarray(i, i + 8192))),
+        });
+      }
+    });
+    outbound.set(
+      c,
+      work.catch(() => notice("File transfer interrupted")),
+    );
+    return work;
+  }
+  const outbound = new WeakMap(),
+    inbound = new WeakMap();
+  function receive(c, m) {
+    if (m.start) {
+      if (Number.isInteger(m.size) && m.size > 0 && m.size <= max)
+        inbound.set(c, {
+          name: m.name,
+          type: m.type,
+          offset: 0,
+          data: new Uint8Array(m.size),
+        });
+    }
+    const f = inbound.get(c);
+    if (!f || typeof m.part !== "string" || m.part.length > 12000) return;
+    try {
+      const text = atob(m.part);
+      if (text.length > f.data.length - f.offset) throw Error();
+      for (let j = 0; j < text.length; j++)
+        f.data[f.offset++] = text.charCodeAt(j);
+      if (f.offset === f.data.length) {
+        inbound.delete(c);
+        return { name: f.name, type: f.type, data: f.data.buffer };
+      }
+    } catch {
+      inbound.delete(c);
+    }
   }
   function broadcast() {
     room.count = clients.size + 1;
@@ -165,7 +220,8 @@ export function createRooms(notice) {
       if (!clients.has(c) || !m) return;
       if (m.control) control(m.control);
       if (m.clock) send(c, { now: Date.now() });
-      if (m.file) add(m.file).catch(() => send(c, { invalid: true }));
+      const file = receive(c, m);
+      if (file) add(file).catch(() => send(c, { invalid: true }));
     });
     const drop = () => {
       if (clients.delete(c)) broadcast();
@@ -190,7 +246,7 @@ export function createRooms(notice) {
       count: 1,
     };
     joining = cb;
-    const id = "groovedeck-v1-" + code;
+    const id = "groovedeck-v2-" + code;
     const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
     timeout = setTimeout(
       () => fail("Could not connect. Check the room code and network."),
@@ -226,7 +282,10 @@ export function createRooms(notice) {
         broadcast();
         return;
       }
-      const c = (host = p.connect(id, { reliable: true }));
+      const c = (host = p.connect(id, {
+        reliable: true,
+        serialization: "json",
+      }));
       c.on("data", (m) => {
         if (peer !== p || !m) return;
         if (m.state) {
@@ -237,8 +296,9 @@ export function createRooms(notice) {
           ping(null, m.now);
           ping = null;
         }
-        if (m.file)
-          add(m.file).catch(() => {
+        const file = receive(c, m);
+        if (file)
+          add(file).catch(() => {
             if (peer === p) fail("Cannot load a shared track on this device.");
           });
         if (m.invalid) notice("Host couldn't load that file. Try MP3.");
@@ -280,7 +340,7 @@ export function createRooms(notice) {
         data: await file.arrayBuffer(),
       };
       if (!session || peer !== session) throw Error();
-      if (host) send(host, { file: item });
+      if (host) await send(host, { file: item });
       else await add(item);
     },
   };

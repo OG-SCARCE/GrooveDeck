@@ -1,6 +1,6 @@
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
-  socket = window.io ? io() : (await import("./rooms.js")).createRooms(notice),
+  socket = window.io ? io() : (await import("./rooms.js?v=2")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
