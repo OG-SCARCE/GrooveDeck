@@ -6,7 +6,7 @@ import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=11")).createRooms(notice),
+    : (await import("./rooms.js?v=12")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -214,6 +214,13 @@ socket.on("retry", () => {
 socket.on("switching", () => {
   $("members").textContent = "Switching host…";
 });
+socket.on("kicked", () => {
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  forget(state.code || code);
+  leave();
+  dismissBoot();
+  notice("The host removed you from the room.");
+});
 socket.on("closed", () => {
   leave();
   notice("The host ended the room.");
@@ -313,7 +320,10 @@ function apply(s) {
     $("members").textContent = s.count + " listening";
     $("hostBadge").hidden = !s.isHost;
     if ($("listeners").open) renderListeners();
-  } else $("listeners").close();
+  } else {
+    $("kickConfirm").close();
+    $("listeners").close();
+  }
   const t = track();
   const sourceKey = t.trackId || t.src;
   if (loaded !== sourceKey) {
@@ -547,6 +557,8 @@ $("stage").onwheel = (e) => {
 };
 window.onkeydown = (e) => {
   if (
+    $("listeners").open ||
+    $("kickConfirm").open ||
     library.open ||
     $("importer").open ||
     modal.open ||
@@ -561,7 +573,17 @@ window.onkeydown = (e) => {
   }
 };
 window.onresize = () => render();
+let kickTarget;
+const kickConfirm = $("kickConfirm");
+kickConfirm.onclose = () => { kickTarget = null; };
+$("confirmKick").onclick = () => {
+  if (state.isHost && state.kickIds?.includes(kickTarget))
+    socket.emit("kick", kickTarget);
+  kickConfirm.close();
+};
 function renderListeners() {
+  if (kickConfirm.open && (!state.isHost || !state.kickIds?.includes(kickTarget)))
+    kickConfirm.close();
   const names = Array.isArray(state.names) ? state.names : [];
   const rows = Array.from({ length: state.count }, (_, i) => {
     const row = document.createElement("li");
@@ -577,6 +599,18 @@ function renderListeners() {
       const badge = document.createElement("span");
       badge.textContent = "Host";
       row.append(badge);
+    } else if (state.isHost && state.kickIds?.[i - 1]) {
+      const target = state.kickIds[i - 1];
+      const kick = document.createElement("button");
+      kick.className = "kick";
+      kick.textContent = "Kick";
+      kick.setAttribute("aria-label", "Kick " + name.textContent);
+      kick.onclick = () => {
+        kickTarget = target;
+        $("kickTitle").textContent = "Kick " + name.textContent + " from the room?";
+        kickConfirm.showModal();
+      };
+      row.append(kick);
     }
     return row;
   });

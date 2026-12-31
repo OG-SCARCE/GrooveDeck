@@ -17,6 +17,7 @@ import { catalog } from "./catalog.js";
 export function createRooms(notice) {
   const handlers = {},
     clients = new Set(),
+    kicked = new Set(),
     tracks = [],
     files = [];
   let myName,
@@ -52,6 +53,7 @@ export function createRooms(notice) {
     peer = host = room = joining = latest = ping = null;
     serial = Promise.resolve();
     clients.clear();
+    kicked.clear();
     old?.destroy();
     tracks.splice(0).forEach((t) => URL.revokeObjectURL(t.src));
     files.length = bytes = 0;
@@ -114,7 +116,7 @@ export function createRooms(notice) {
     // Keep packets below the WebRTC message limit and serialize each peer's queue.
     const file = m.file;
     const work = (outbound.get(c) || Promise.resolve()).then(async () => {
-      if (!c.open) return;
+      if (!c.open || c.kicked) return;
       if (m.removed) return c.send(m);
       if (m.video) {
         c.send({ video: m.video, slot: m.slot });
@@ -133,9 +135,9 @@ export function createRooms(notice) {
         type: file.type,
       });
       for (let i = 0; i < data.length; i += 8192) {
-        while (c.open && c.dataChannel.bufferedAmount > 256 * 1024)
+        while (c.open && !c.kicked && c.dataChannel.bufferedAmount > 256 * 1024)
           await new Promise((r) => setTimeout(r, 20));
-        if (!c.open) return;
+        if (!c.open || c.kicked) return;
         c.send({
           part: btoa(String.fromCharCode(...data.subarray(i, i + 8192))),
         });
@@ -197,7 +199,7 @@ export function createRooms(notice) {
     room.order = members.map((c) => c.peer);
     for (const [rank, c] of members.entries())
       send(c, { state: { ...room, rank, myOwner: c.owner } });
-    deliver({ ...room });
+    deliver({ ...room, kickIds: members.map(c => c.kickId) });
   }
   function control(d) {
     if (
@@ -369,6 +371,15 @@ export function createRooms(notice) {
     serial = work.catch(() => {});
     return work;
   }
+  function eject(c) {
+    c.kicked = true;
+    clients.delete(c);
+    if (c.metadata?.memberKey) kicked.add(c.metadata.memberKey);
+    // Let the removal notice reach the guest before closing the data channel.
+    // A bare disconnect would trigger automatic host migration.
+    if (c.open) c.send({ kicked: true });
+    setTimeout(() => { if (c.open) c.close(); }, 1500).unref?.();
+  }
   function accept(c) {
     if (host || clients.size >= 7) {
       c.close();
@@ -376,6 +387,8 @@ export function createRooms(notice) {
     }
     const identity = ownerId(c.metadata?.memberKey);
     c.on("open", () => {
+      if (kicked.has(c.metadata?.memberKey)) return eject(c);
+      c.kickId = crypto.randomUUID();
       identity.then(owner => {
         if (!clients.has(c)) return;
         c.owner = owner;
@@ -612,7 +625,7 @@ export function createRooms(notice) {
           .then(() => {
             if (peer !== candidate) return;
             track.cacheId = cacheId;
-            deliver({ ...room });
+            deliver({ ...activeState });
           })
           .catch(() => notice("Uploads may not survive a refresh"));
       }
@@ -640,6 +653,11 @@ export function createRooms(notice) {
     c.on("data", (m) => {
       if (peer !== p || host !== c || !m) return;
       missed = 0;
+      if (m.kicked) {
+        clear();
+        handlers.kicked?.();
+        return;
+      }
       if (m.departing || m.closed || m.unloading) {
         migrate(id, !m.unloading);
         return;
@@ -725,6 +743,13 @@ export function createRooms(notice) {
       }
       if (handoff && ["control", "playlist", "video", "remove"].includes(k))
         return notice("Switching host. Try again shortly.");
+      if (k === "kick" && room && !host && !handoff) {
+        const target = [...clients].find(c => c.kickId === d);
+        if (target) {
+          eject(target);
+          broadcast();
+        }
+      }
       if (k === "remove") {
         if (host) send(host, { remove: d });
         else remove(d);

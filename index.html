@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=11" />
+  <link rel="stylesheet" href="./style.css?v=12" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -138,6 +138,14 @@
     <h2 id="listenerTitle">Listening now</h2>
     <ul id="people" aria-live="polite"></ul>
   </dialog>
+  <dialog id="kickConfirm" aria-labelledby="kickTitle" aria-describedby="kickHint">
+    <h2 id="kickTitle"></h2>
+    <p id="kickHint">They can join again with the room code.</p>
+    <form method="dialog">
+      <button autofocus>Cancel</button>
+      <button id="confirmKick" type="button">Kick</button>
+    </form>
+  </dialog>
   <dialog id="library">
     <button id="dismiss" aria-label="Close">✕</button>
     <h2>Add song</h2>
@@ -177,6 +185,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=11"></script>
+  <script type="module" src="./main.js?v=12"></script>
 </body>
 </html>
