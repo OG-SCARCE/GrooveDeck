@@ -1,55 +1,91 @@
-// The coordinator freezes the shared clock once, even if multiple players
-// are delayed. Use connection identity and track ID, never a submitted name.
-export function readiness(refresh, timeout = 90000) {
-  const delays = new Map();
-  let frozenTrack, wasWaiting;
-  function release(id) {
-    clearTimeout(delays.get(id)?.timer);
-    delays.delete(id);
+// The coordinator owns the frozen song position and the common start time.
+// Only a player paused at that position can acknowledge this hold.
+export function readiness(refresh, countdownMs = 3000) {
+  const states = new Map();
+  let source, round, deadline, timer, checkpoint;
+  function stopCountdown() {
+    clearTimeout(timer);
+    deadline = 0;
+  }
+  function wake() {
+    // Browser and Node timers can fire just before the clock reaches the deadline.
+    if (!deadline) return;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return refresh();
+    timer = setTimeout(wake, remaining);
+    timer.unref?.();
   }
   function clear() {
-    for (const id of delays.keys()) release(id);
-    frozenTrack = null;
+    stopCountdown();
+    states.clear();
+    source = round = checkpoint = null;
   }
   function report(id, data, room, track) {
     if (!room?.playing || !track?.video || !track.trackId ||
-        data?.trackId !== track.trackId ||
-        !["ready", "ad", "loading"].includes(data.reason)) return;
-    const old = delays.get(id);
-    if (old?.reason === data.reason || (!old && data.reason === "ready")) return;
-    release(id);
-    if (data.reason !== "ready") {
-      const timer = setTimeout(() => {
-        release(id);
-        refresh();
-      }, timeout);
-      timer.unref?.();
-      delays.set(id, { reason: data.reason, timer });
-    }
+        data?.trackId !== track.trackId || !states.has(id)) return;
+    const old = states.get(id);
+    const reason = data.reason;
+    if (old === reason) return;
+    if (reason === "ready") {
+      if (!round || data.round !== round) return;
+    } else if (reason === "synced" || reason === "syncing") {
+      if (round) return;
+    } else if (!["ad","loading","blocked","error","aligning"].includes(reason)) return;
+    if (reason === "aligning" && !round) return;
+    states.set(id, reason);
     refresh();
   }
   function reconcile(room, track, ids) {
-    if (!room.playing || !track?.video || ids.length < 2 ||
-        (frozenTrack && frozenTrack !== track.trackId)) {
-      for (const id of delays.keys()) release(id);
-    }
-    for (const id of delays.keys()) if (!ids.includes(id)) release(id);
     const now = Date.now();
-    if (delays.size && !frozenTrack) {
-      wasWaiting = room.waiting;
-      frozenTrack = track.trackId;
-      if (!wasWaiting) room.position += Math.max(0, now - room.at) / 1000;
-      room.at = now;
-      room.waiting = true;
-    } else if (!delays.size && frozenTrack) {
-      if (room.playing && frozenTrack === track?.trackId) {
-        room.waiting = wasWaiting;
+    const active = room.playing && track?.video && ids.length > 1;
+    if (!active || source !== track?.trackId) {
+      if (round && source === track?.trackId && room.playing) {
+        room.waiting = false;
         room.at = now;
       }
-      frozenTrack = null;
+      clear();
+      source = track?.trackId;
     }
-    room.delays = ids.map(id => delays.get(id)?.reason || null);
-    room.held = delays.size > 0;
+    for (const id of states.keys()) if (!ids.includes(id)) states.delete(id);
+    if (active) {
+      for (const id of ids) if (!states.has(id)) states.set(id, round ? "aligning" : "syncing");
+      const delayed = value => ["ad","loading","blocked","error"].includes(value);
+      if (!round && [...states.values()].some(delayed)) {
+        if (!room.waiting) room.position += Math.max(0, now - room.at) / 1000;
+        room.at = now;
+        room.waiting = true;
+        round = crypto.randomUUID();
+        checkpoint = room.position;
+        for (const id of ids) if (!delayed(states.get(id))) states.set(id,"aligning");
+      }
+      // A voted seek during a hold invalidates acknowledgements of the old position.
+      if (round && checkpoint !== room.position) {
+        checkpoint = room.position;
+        round = crypto.randomUUID();
+        for (const id of ids) if (states.get(id) === "ready") states.set(id,"aligning");
+      }
+      if (round) {
+        if (!ids.every(id => states.get(id) === "ready")) stopCountdown();
+        else if (!deadline) {
+          deadline = now + countdownMs;
+          timer = setTimeout(wake, countdownMs);
+          timer.unref?.();
+        } else if (now >= deadline) {
+          room.waiting = false;
+          room.at = deadline;
+          stopCountdown();
+          round = null;
+          for (const id of ids) states.set(id,"syncing");
+        }
+      }
+    }
+    room.round = round || null;
+    room.resumeAt = deadline || 0;
+    room.held = !!round;
+    room.syncStates = ids.map(id => !track ? "idle" : !room.playing ? "paused" :
+      states.get(id) || "solo");
+    room.delays = room.syncStates.map(value =>
+      ["loading","ad","blocked","error"].includes(value) ? value : null);
   }
   return { report, reconcile, clear };
 }

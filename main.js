@@ -1,12 +1,12 @@
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=14";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=14";
+import { youtube, readPlaylist } from "./player.js?v=15";
 import { cleanName } from "./names.js";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=14")).createRooms(notice),
+    : (await import("./rooms.js?v=15")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -49,14 +49,16 @@ const track = () =>
     duration: 0,
     src: "",
   };
+const roomNow = () => Date.now() + (state.code ? offset : 0);
+const localStart = () => state.resumeAt && roomNow() >= state.resumeAt;
 const position = () =>
   Math.min(
     track().duration,
     Math.max(
       0,
       state.position +
-        (state.playing && !state.waiting
-          ? (Date.now() + (state.code ? offset : 0) - state.at) / 1000
+        (state.playing && (!state.waiting || localStart())
+          ? (roomNow() - (state.resumeAt || state.at)) / 1000
           : 0),
     ),
   );
@@ -95,16 +97,16 @@ function toggle() {
 const myDelay = () => state.delays?.[state.selfIndex];
 function reportDelay(reason) {
   if (state.code && state.playing && track().video && state.count > 1)
-    socket.emit("readiness", { trackId: track().trackId, reason });
+    socket.emit("readiness", { trackId: track().trackId, round: state.round, reason });
 }
 const yt = youtube({
   shared: () => !!state.code && state.count > 1,
-  hold: () => state.held ? myDelay() || "peer" : null,
+  hold: () => state.held && !localStart() ? state.syncStates[state.selfIndex] : null,
   reportDelay,
   notice,
   position,
   playing: () => state.playing,
-  waiting: () => state.waiting,
+  waiting: () => state.waiting && !localStart(),
   started: () =>
     state.code
       ? socket.emit("started", state.index)
@@ -150,7 +152,7 @@ audio.onerror = () => notice("Cannot play this audio file");
 setInterval(() => {
   if (state.code && track().video && socket.connected) yt.check();
   if (state.code && state.playing && socket.connected) sync();
-}, 1000);
+}, 500);
 function clock() {
   const start = Date.now();
   socket.timeout(2500).emit("clock", (err, now) => {
@@ -307,6 +309,19 @@ function leave() {
   history.replaceState(null, "", location.pathname);
   apply(solo());
 }
+let startTimer;
+function updateCountdown() {
+  clearTimeout(startTimer);
+  const left = state.resumeAt - roomNow();
+  $("countdown").hidden = $("listCountdown").hidden = !(left > 0);
+  if (!state.resumeAt) return;
+  if (left <= 0) return sync();
+  const n = Math.min(3, Math.ceil(left / 1000));
+  $("seconds").textContent = n;
+  $("listCountdown").textContent = "Everyone ready · Resuming in " + n;
+  $("resumePoint").textContent = "Resuming at " + time(state.position);
+  startTimer = setTimeout(updateCountdown, Math.max(1, left - (n - 1) * 1000));
+}
 function apply(s) {
   if (!s.code) closePoll();
   const empty = !s.tracks.length;
@@ -352,11 +367,13 @@ function apply(s) {
   $("syncTools").hidden = !s.code || !t.video;
   $("adDelay").hidden = !s.playing || s.count < 2;
   $("adDelay").textContent = myDelay() === "ad" ? "I’m ready" : "Ad playing";
-  $("resync").disabled = !!s.held;
-  $("holdBanner").hidden = !s.held;
-  $("holdBanner").title = "The room resumes when everyone is ready. Each hold expires after 90 seconds.";
-  $("holdBanner").textContent = s.held ? "Paused · " + s.delays.flatMap((reason, i) =>
-    reason ? [s.names[i] + " — " + delayLabel(reason)] : []).join(" · ") : "";
+  $("resync").disabled = !!s.held && !myDelay();
+  $("resync").textContent = myDelay() === "error" ? "Retry player" : "Sync with room";
+  $("holdBanner").hidden = !s.held || !!s.resumeAt;
+  const delayed = s.delays?.flatMap((reason, i) =>
+    reason ? [s.names[i] + " — " + delayLabel(reason)] : []) || [];
+  $("holdBanner").textContent = delayed.length ? "Paused · " + delayed.join(" · ") : "Aligning players…";
+  updateCountdown();
   $("lyricsBtn").hidden = !t.src;
   if (loaded !== sourceKey) {
     $("lyrics").close();
@@ -618,7 +635,12 @@ $("lockRoom").onclick = () => {
   if (state.isHost) socket.emit("lock", !state.locked);
 };
 function delayLabel(reason) {
-  return reason === "ad" ? "Not ready · Ad playing" : "Not ready · Loading";
+  return ({
+    idle: "No track", paused: "Paused", solo: "Playing", synced: "Synced",
+    syncing: "Syncing…", aligning: "Aligning…", ready: "Ready",
+    ad: "Not ready · Ad playing", loading: "Not ready · Buffering",
+    blocked: "Not ready · Tap play", error: "Not ready · Player error",
+  })[reason] || "Connecting…";
 }
 function renderListeners() {
   $("lockRoom").hidden = !state.isHost;
@@ -634,14 +656,13 @@ function renderListeners() {
     name.textContent = cleanName(names[i]) || "Listener";
     const info = document.createElement("div");
     info.append(name);
-    const delay = state.delays?.[i];
-    if (delay) {
-      const status = document.createElement("div");
-      status.className = "delayLabel";
-      status.textContent = delayLabel(delay);
-      info.append(status);
-      row.classList.add("delayed");
-    }
+    const value = state.syncStates?.[i];
+    const status = document.createElement("div");
+    status.className = "syncLabel";
+    status.textContent = delayLabel(value);
+    info.append(status);
+    row.classList.toggle("delayed", !!state.delays?.[i]);
+    row.classList.toggle("synced", value === "ready" || value === "synced");
     row.append(info);
     if (i === state.selfIndex) {
       const you = document.createElement("small");
@@ -904,9 +925,14 @@ for (const choice of ["accept", "reject"])
 
 $("adDelay").onclick = () => {
   yt.resetCheck();
-  reportDelay(myDelay() === "ad" ? "ready" : "ad");
+  reportDelay(myDelay() === "ad" ? "aligning" : "ad");
 };
-$("resync").onclick = () => yt.resync();
+$("resync").onclick = () => {
+  if (myDelay() === "error") {
+    reportDelay("aligning");
+    yt.select(track().video);
+  } else yt.resync();
+};
 apply(solo());
 tick();
 const code = new URLSearchParams(location.search).get("room");

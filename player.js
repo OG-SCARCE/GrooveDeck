@@ -42,32 +42,74 @@ export function youtube({
     blocked = false,
     requested = false,
     failed = false;
-  let lastTime, stalledAt, reported = false;
+  let lastTime, stalledAt, lastReport, lastSent, lastSeek = 0;
   function resetCheck() {
-    lastTime = stalledAt = undefined;
-    reported = false;
+    lastTime = stalledAt = lastReport = undefined;
+    lastSeek = 0;
   }
-  // The iframe exposes playback and buffering, not the reason for a stall.
-  // Only explicit listener reports get the "Ad playing" label.
-  function check() {
-    if (!shared() || !playing() || failed) return resetCheck();
-    const delay = hold();
-    if (delay === "peer" || delay === "ad") return resetCheck();
-    const status = ready ? player.getPlayerState() : -1;
+  function report(reason) {
+    if (!shared() || !playing()) return;
     const now = Date.now();
+    if (lastReport === reason && now - lastSent < 2000) return;
+    lastReport = reason;
+    lastSent = now;
+    reportDelay(reason);
+  }
+  // A paused player is ready only after seeking to the shared checkpoint.
+  function prepare(status, delay) {
+    if (delay === "ad") return;
+    if (blocked) return report("blocked");
+    if (status === 3) {
+      if (delay === "ready") report("aligning");
+      return;
+    }
+    if (status === 1) {
+      requested = false;
+      player.pauseVideo();
+      return;
+    }
+    if (status !== 2) {
+      if (delay === "ready") report("aligning");
+      if (!requested) {
+        requested = true;
+        player.playVideo();
+      }
+      return;
+    }
+    const diff = Math.abs(player.getCurrentTime() - position());
+    if (diff <= 0.35) {
+      if (delay !== "ready") report("ready");
+    } else {
+      if (delay === "ready") report("aligning");
+      if (Date.now() - lastSeek > 800) {
+        lastSeek = Date.now();
+        player.seekTo(position(), true);
+      }
+    }
+  }
+  function check() {
+    if (!shared() || !playing()) return resetCheck();
+    const delay = hold();
+    if (delay === "ad") return;
+    if (failed) return report("error");
+    if (blocked) return report("blocked");
+    const now = Date.now();
+    const status = ready ? player.getPlayerState() : -1;
+    if (delay && delay !== "loading" && delay !== "blocked") {
+      lastTime = stalledAt = undefined;
+      if (ready) prepare(status, delay);
+      return;
+    }
     const time = ready ? player.getCurrentTime() : 0;
     const moving = status === 1 && lastTime !== undefined && time > lastTime + 0.05;
     lastTime = time;
     if (moving) {
       stalledAt = now;
-      reported = false;
-      if (delay === "loading") reportDelay("ready");
+      if (delay) report("aligning");
+      else report(Math.abs(time - position()) < 0.8 ? "synced" : "syncing");
     } else {
       stalledAt ??= now;
-      if (!reported && !delay && now - stalledAt >= 3000) {
-        reported = true;
-        reportDelay("loading");
-      }
+      if (!delay && now - stalledAt >= 2000) report("loading");
     }
   }
   function sync() {
@@ -76,16 +118,17 @@ export function youtube({
     const length = player.getDuration();
     if (length > 0) duration(length);
     const delay = hold();
-    if (delay === "ad") return;
-    if (!playing() || delay === "peer") {
+    if (!playing()) {
       requested = false;
       if (status === 1 || status === 3) player.pauseVideo();
       blocked = false;
+      resetCheck();
       return;
     }
+    if (delay && delay !== "loading" && delay !== "blocked")
+      return prepare(status, delay);
     if (blocked || status === 3) return;
-    if (delay === "loading" && status === 1) return;
-    if (status === 1 && waiting()) {
+    if (!delay && status === 1 && waiting()) {
       started();
       return;
     }
@@ -94,11 +137,8 @@ export function youtube({
       requested = true;
       player.playVideo();
     }
-    if (
-      status === 1 &&
-      Math.abs(player.getCurrentTime() - target) > 1.4 &&
-      target < length
-    )
+    if (!delay && status === 1 &&
+        Math.abs(player.getCurrentTime() - target) > 0.8 && target < length)
       player.seekTo(target, true);
   }
   async function select(id) {
@@ -128,18 +168,20 @@ export function youtube({
           onAutoplayBlocked: () => {
             if (token === version) {
               blocked = true;
+              report("blocked");
               notice("Tap play in YouTube to join playback");
             }
           },
           onError: () => {
             if (token === version) {
               failed = true;
-              if (hold() === "loading") reportDelay("ready");
+              report("error");
               notice("YouTube playback unavailable. Choose another track.");
             }
           },
           onStateChange: (e) => {
             if (token !== version) return;
+            if (e.data === 3 && hold() === "ready") report("aligning");
             if (e.data === 1) {
               blocked = false;
               const info = player.getVideoData?.();
@@ -158,7 +200,7 @@ export function youtube({
     } catch {
       if (token === version) {
         failed = true;
-        if (hold() === "loading") reportDelay("ready");
+        report("error");
         notice("YouTube player unavailable. Check your connection.");
       }
     }

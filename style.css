@@ -1060,3 +1060,33 @@ button:disabled {
 @media (max-width:720px) {
   #holdBanner { position: absolute; top: 112px; max-width: 94vw; font-size: 12px; }
 }
+#countdown {
+  position: absolute;
+  z-index: 151;
+  left: 36%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  width: 176px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #fff;
+  background: #101010ed;
+  border: 2px solid var(--accent);
+  box-shadow: 0 8px 42px #0006;
+  padding: 23px 0;
+  font-variant-numeric: tabular-nums;
+}
+#countdown small { text-transform: uppercase; letter-spacing: 1px; font-size: 10px; }
+#seconds { font-size: 74px; line-height: 1; color: var(--accent); }
+#resumePoint { font-size: 12px; }
+.syncLabel { color: var(--dim); font-size: 12px; margin-top: 4px; }
+#people li:not(.delayed)::before { background: var(--dim); }
+#people li.synced::before { background: #28ba83; }
+.delayed .syncLabel { color: var(--accent); }
+@media (max-width:720px) {
+  #countdown { left: 50%; top: 208px; width: 152px; padding: 18px 0; }
+  #seconds { font-size: 60px; }
+}

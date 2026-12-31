@@ -1,4 +1,4 @@
-import { readiness } from "./readiness.js";
+import { readiness } from "./readiness.js?v=15";
 import { playbackPoll } from "./polls.js";
 import { removeEntry } from "./queue.js";
 
@@ -288,7 +288,7 @@ export function createRooms(notice) {
       revision: data.restore?.revision || crypto.randomUUID(),
     };
     joining = cb;
-    const id = "groovedeck-v14-" + code;
+    const id = "groovedeck-v15-" + code;
     const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
     timeout = setTimeout(
       () => fail("Could not connect. Check the room code and network."),
