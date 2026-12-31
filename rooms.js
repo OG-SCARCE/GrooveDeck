@@ -1,4 +1,13 @@
-import { cacheAudio } from "./resume.js?v=10";
+import { cacheAudio, discardAudio } from "./resume.js?v=11";
+import { removeEntry } from "./queue.js";
+
+// Only the host receives a listener's private key. Tracks carry its digest,
+// so the next host can verify ownership after a handoff or tab refresh.
+async function ownerId(key) {
+  if (typeof key !== "string" || key.length !== 36) return null;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
 import { cleanName } from "./names.js";
 import { videoTrack, insertion } from "./videos.js?v=5";
 import { catalog } from "./catalog.js";
@@ -11,6 +20,7 @@ export function createRooms(notice) {
     tracks = [],
     files = [];
   let myName,
+    memberKey,
     peer,
     host,
     room,
@@ -76,6 +86,7 @@ export function createRooms(notice) {
     )
       return;
     latest = s;
+    if (host && s.ids && tracks.some((t, i) => t.trackId !== s.ids[i])) return;
     if (s.total !== tracks.length || (tracks.length && !tracks[s.index]))
       return;
     if (
@@ -89,13 +100,14 @@ export function createRooms(notice) {
       ...s,
       isHost: !host,
       name: myName,
+      memberKey,
       selfIndex: host ? s.rank + 1 : 0,
       code: room.code,
       tracks: [...tracks],
     });
   }
   function send(c, m) {
-    if (!m.file && !m.video) {
+    if (!m.file && !m.video && !m.removed) {
       if (c.open) c.send(m);
       return;
     }
@@ -103,6 +115,7 @@ export function createRooms(notice) {
     const file = m.file;
     const work = (outbound.get(c) || Promise.resolve()).then(async () => {
       if (!c.open) return;
+      if (m.removed) return c.send(m);
       if (m.video) {
         c.send({ video: m.video, slot: m.slot });
         return;
@@ -113,6 +126,8 @@ export function createRooms(notice) {
         slot: m.slot,
         request: file.request,
         addedBy: file.addedBy,
+        trackId: file.trackId,
+        owner: file.owner,
         size: data.length,
         name: file.name,
         type: file.type,
@@ -142,6 +157,8 @@ export function createRooms(notice) {
           slot: m.slot,
           request: m.request,
           addedBy: m.addedBy,
+          trackId: m.trackId,
+          owner: m.owner,
           type: m.type,
           offset: 0,
           data: new Uint8Array(m.size),
@@ -160,6 +177,8 @@ export function createRooms(notice) {
           slot: f.slot,
           request: f.request,
           addedBy: f.addedBy,
+          trackId: f.trackId,
+          owner: f.owner,
           name: f.name,
           type: f.type,
           data: f.data.buffer,
@@ -171,12 +190,13 @@ export function createRooms(notice) {
   }
   function broadcast() {
     room.total = tracks.length;
+    room.ids = tracks.map(t => t.trackId);
     room.count = clients.size + 1;
     const members = [...clients].sort((a, b) => a.joined - b.joined);
     room.names = [myName, ...members.map((c) => c.displayName)];
     room.order = members.map((c) => c.peer);
     for (const [rank, c] of members.entries())
-      send(c, { state: { ...room, rank } });
+      send(c, { state: { ...room, rank, myOwner: c.owner } });
     deliver({ ...room });
   }
   function control(d) {
@@ -212,6 +232,28 @@ export function createRooms(notice) {
       );
     broadcast();
   }
+  function releaseFile(index, t) {
+    const [file] = files.splice(index, 1);
+    if (!file.video) {
+      bytes -= file.data.byteLength;
+      URL.revokeObjectURL(t.src);
+      discardAudio(t.cacheId);
+    }
+  }
+  function remove(id, client) {
+    if (!room || host || handoff) return;
+    const result = removeEntry(room, tracks, id, !client, client?.owner);
+    if (!result) return;
+    const { index, current, track } = result;
+    releaseFile(index, track);
+    room.revision = crypto.randomUUID();
+    for (const c of clients) send(c, { removed: id });
+    if (!current) return broadcast();
+    clearTimeout(timer);
+    if (!tracks.length) return broadcast();
+    room.waiting = true;
+    control({ index: room.index, position: 0, playing: room.playing });
+  }
   function place(t, entry, slot) {
     const pos =
       host && Number.isInteger(slot)
@@ -227,13 +269,15 @@ export function createRooms(notice) {
         send(c, t.video ? { video: t, slot: pos } : { file: entry, slot: pos });
     } else if (latest) deliver(latest);
   }
-  function addVideo(item, slot, sender = myName) {
+  function addVideo(item, slot, sender = myName, owner = null) {
     const session = peer;
     serial = serial.then(() => {
       if (peer !== session || !peer) return;
       for (const data of Array.isArray(item) ? item : [item]) {
         const t = videoTrack(data, tracks.length);
         if (!t) break;
+        t.trackId = host ? data.trackId : crypto.randomUUID();
+        t.owner = host ? data.owner : owner;
         t.addedBy = host ? cleanName(data.addedBy) : sender;
         t.request = host ? !!data.request : !Array.isArray(item);
         place(t, t, slot);
@@ -241,7 +285,7 @@ export function createRooms(notice) {
       if (!host) broadcast();
     });
   }
-  function add(file, sender = myName) {
+  function add(file, sender = myName, owner = null) {
     const session = peer;
     const work = serial.then(async () => {
       if (!session || session !== peer) return;
@@ -300,12 +344,16 @@ export function createRooms(notice) {
         }
       }
       bytes += file.data.byteLength;
+      const trackId = host ? file.trackId : crypto.randomUUID();
+      if (host) owner = file.owner;
       const addedBy = host ? cleanName(file.addedBy) : sender;
       const request = host ? !!file.request : true;
       place(
         {
           request,
           addedBy,
+          trackId,
+          owner,
           cacheId,
           src,
           title: file.name.slice(0, 90),
@@ -313,7 +361,7 @@ export function createRooms(notice) {
           art: tracks.length % 9,
           duration,
         },
-        { ...file, request, addedBy },
+        { ...file, request, addedBy, trackId, owner },
         file.slot,
       );
       if (!host) broadcast();
@@ -326,7 +374,13 @@ export function createRooms(notice) {
       c.close();
       return;
     }
+    const identity = ownerId(c.metadata?.memberKey);
     c.on("open", () => {
+      identity.then(owner => {
+        if (!clients.has(c)) return;
+        c.owner = owner;
+        broadcast();
+      });
       const rank = roster.indexOf(c.peer);
       if (rank === -1) roster.push(c.peer);
       c.joined = roster.indexOf(c.peer);
@@ -341,13 +395,16 @@ export function createRooms(notice) {
           send(c, file.video ? { video: file } : { file });
       broadcast();
     });
-    c.on("data", (m) => {
-      if (!clients.has(c) || !m) return;
+    c.on("data", async (m) => {
+      if (!m) return;
+      if (!c.owner) c.owner = await identity;
+      if (!clients.has(c)) return;
+      if (m.remove) remove(m.remove, c);
       if (m.control) control(m.control);
       if (m.clock) send(c, { now: Date.now() });
-      if (m.video && !Array.isArray(m.video)) addVideo(m.video, undefined, c.displayName);
+      if (m.video && !Array.isArray(m.video)) addVideo(m.video, undefined, c.displayName, c.owner);
       const file = receive(c, m);
-      if (file) add(file, c.displayName).catch(() => send(c, { invalid: true }));
+      if (file) add(file, c.displayName, c.owner).catch(() => send(c, { invalid: true }));
     });
     const drop = () => {
       if (clients.delete(c)) broadcast();
@@ -358,6 +415,7 @@ export function createRooms(notice) {
   function enter(data, cb) {
     if (joining) return cb(null, "Already connecting…");
     clear();
+    memberKey = data.memberKey || crypto.randomUUID();
     myName = cleanName(data.name) || "Listener";
     const code =
       data.create && !data.restore
@@ -375,7 +433,7 @@ export function createRooms(notice) {
       revision: data.restore?.revision || crypto.randomUUID(),
     };
     joining = cb;
-    const id = "groovedeck-v8-" + code;
+    const id = "groovedeck-v11-" + code;
     const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
     timeout = setTimeout(
       () => fail("Could not connect. Check the room code and network."),
@@ -419,18 +477,21 @@ export function createRooms(notice) {
             if (entry.video) {
               const t = videoTrack(entry, tracks.length);
               if (!t) continue;
+              t.trackId = entry.trackId || crypto.randomUUID();
+              t.owner = entry.owner;
               t.request = entry.request;
               t.addedBy = cleanName(entry.addedBy);
               tracks.push(t);
               files.push(t);
             } else if (entry.file) {
               const { file, ...t } = entry;
+              t.trackId ||= crypto.randomUUID();
               t.src = URL.createObjectURL(
                 new Blob([file.data], { type: file.type }),
               );
               bytes += file.data.byteLength;
               tracks.push(t);
-              files.push({ ...file, request: t.request, addedBy: t.addedBy });
+              files.push({ ...file, request: t.request, addedBy: t.addedBy, trackId: t.trackId, owner: t.owner });
             }
           }
         }
@@ -526,6 +587,7 @@ export function createRooms(notice) {
         s.playing && !s.waiting ? (Date.now() + clockOffset - s.at) / 1000 : 0;
       room = { ...s, code: room.code, at: Date.now() };
       delete room.rank;
+      delete room.myOwner;
       clockOffset = 0;
       handlers.connect();
       if (tracks[s.index]) {
@@ -568,7 +630,7 @@ export function createRooms(notice) {
     const c = (host = p.connect(id, {
       reliable: true,
       serialization: "json",
-      metadata: { name: myName, revision: handoff ? activeState.revision : undefined },
+      metadata: { name: myName, memberKey, revision: handoff ? activeState.revision : undefined },
     }));
     if (previous && previous !== c) previous.close();
     if (handoff) scheduleProbe(8500);
@@ -610,6 +672,14 @@ export function createRooms(notice) {
         clockOffset = m.now - (Date.now() + ping.start) / 2;
         ping.callback(null, m.now);
         ping = null;
+      }
+      if (m.removed) {
+        serial = serial.then(() => {
+          if (peer !== p || host !== c) return;
+          const i = tracks.findIndex(t => t.trackId === m.removed);
+          if (i >= 0) releaseFile(i, tracks.splice(i, 1)[0]);
+          if (latest) deliver(latest);
+        });
       }
       if (m.video && !Array.isArray(m.video)) addVideo(m.video, m.slot);
       const file = receive(c, m);
@@ -653,8 +723,12 @@ export function createRooms(notice) {
         endedIndex = d;
         if (handoff) advanceLocally();
       }
-      if (handoff && ["control", "playlist", "video"].includes(k))
+      if (handoff && ["control", "playlist", "video", "remove"].includes(k))
         return notice("Switching host. Try again shortly.");
+      if (k === "remove") {
+        if (host) send(host, { remove: d });
+        else remove(d);
+      }
       if (k === "leave") {
         if (!host) for (const c of clients) send(c, { departing: true });
         clear();

@@ -1,4 +1,4 @@
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=10";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=11";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=5";
 import { youtube, readPlaylist } from "./player.js?v=5";
 import { cleanName } from "./names.js";
@@ -6,7 +6,7 @@ import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=10")).createRooms(notice),
+    : (await import("./rooms.js?v=11")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -193,7 +193,7 @@ function recover(code, saved) {
     .timeout(6500)
     .emit(
       "enter",
-      { code, name: saved?.name || state.name, create: !!restore, restore, resumeKey: saved?.resumeKey },
+      { code, name: saved?.name || state.name, memberKey: saved?.memberKey || state.memberKey, create: !!restore, restore, resumeKey: saved?.resumeKey },
       (err, msg) => {
         if (id !== attemptId) return;
         if (msg === "Host already active" && saved?.host && attempt >= 1) {
@@ -315,8 +315,9 @@ function apply(s) {
     if ($("listeners").open) renderListeners();
   } else $("listeners").close();
   const t = track();
-  if (loaded !== t.src) {
-    loaded = t.src;
+  const sourceKey = t.trackId || t.src;
+  if (loaded !== sourceKey) {
+    loaded = sourceKey;
     audio.pause();
     $("unlock").hidden = true;
     videoLength = 0;
@@ -335,7 +336,8 @@ function apply(s) {
   $("seek").max = length || 1;
   $("play").innerHTML = icon(s.playing ? "pause" : "play");
   $("play").ariaLabel = s.playing ? "Pause" : "Play";
-  const key = s.tracks.map((t) => t.src).join();
+  const key = [s.isHost, s.myOwner, ...s.tracks.map(t => t.trackId || t.src)].join();
+  if (empty && modal.open && !$("queue").hidden) modal.close();
   if (key !== lastTracks || lastIndex !== s.index) {
     render(key !== lastTracks);
     lastTracks = key;
@@ -484,7 +486,19 @@ function render(rebuild = false) {
       modal.close();
       control(i, true);
     };
-    $("queue").append(song);
+    const row = document.createElement("div");
+    row.className = "queueRow";
+    row.append(song);
+    if (state.code && t.trackId && (state.isHost || (t.owner && t.owner === state.myOwner))) {
+      const remove = document.createElement("button");
+      remove.className = "removeSong";
+      remove.title = "Remove from playlist";
+      remove.ariaLabel = "Remove " + t.title;
+      remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>';
+      remove.onclick = () => socket.emit("remove", t.trackId);
+      row.append(remove);
+    }
+    $("queue").append(row);
   });
 }
 function view(v) {

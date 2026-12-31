@@ -26,7 +26,7 @@ export function remember(s) {
   if (!s.code) return;
   const queue = s.isHost
     ? s.tracks.map(
-        ({ video, title, artist, duration, art, request, addedBy, cacheId }) => ({
+        ({ video, title, artist, duration, art, request, addedBy, trackId, owner, cacheId }) => ({
           video,
           title,
           artist,
@@ -34,6 +34,8 @@ export function remember(s) {
           art,
           request,
           addedBy,
+          owner,
+          trackId,
           cacheId,
         }),
       )
@@ -43,6 +45,7 @@ export function remember(s) {
     JSON.stringify({
       code: s.code,
       name: s.name,
+      memberKey: s.memberKey,
       revision: s.revision,
       host: s.isHost,
       resumeKey: s.resumeKey,
@@ -92,6 +95,9 @@ export async function hydrate(s) {
     index: Math.max(0, Math.min(index, queue.length - 1)),
     missing: s.queue.length - queue.length,
   };
+}
+export function discardAudio(id) {
+  if (id) transaction("readwrite", store => store.delete(id)).catch(() => {});
 }
 export function forget(code) {
   const s = readSession(code);
