@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=13" />
+  <link rel="stylesheet" href="./style.css?v=14" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -78,9 +78,13 @@
     <main id="stage" aria-label="Disc collection"></main>
     <aside id="videoDock" hidden>
       <section id="screen" hidden></section>
-      <button id="resync" hidden>Sync with room</button>
+      <div id="syncTools" hidden>
+        <button id="adDelay">Ad playing</button>
+        <button id="resync">Sync with room</button>
+      </div>
     </aside>
   </div>
+  <div id="holdBanner" role="status" hidden></div>
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
@@ -148,7 +152,7 @@
       ><button id="enterRoom" class="primary">Join room</button>
     </form>
     <div id="queue"></div>
-    <button id="upload" class="primary">+ Add song</button>
+    <button id="queueAdd" class="primary">+ Add song</button>
     <p id="error"></p>
   </dialog>
   <dialog id="listeners" aria-labelledby="listenerTitle">
@@ -183,7 +187,6 @@
     </form>
     <p id="hint" role="status"></p>
     <button id="importList" hidden>Import YouTube playlist</button>
-    <button id="local">Upload audio file</button>
   </dialog>
   <dialog id="importer">
     <button id="cancelList" aria-label="Close">✕</button>
@@ -201,11 +204,10 @@
       <button id="loadList" class="primary">Import playlist</button>
     </form>
   </dialog>
-  <input hidden id="files" type="file" accept="audio/*" multiple />
   <button id="unlock" hidden>Tap to listen</button>
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=13"></script>
+  <script type="module" src="./main.js?v=14"></script>
 </body>
 </html>

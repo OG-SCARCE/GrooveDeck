@@ -618,9 +618,6 @@ h2 {
   color: var(--dim);
   line-height: 1.5;
 }
-#local {
-  margin-top: 16px;
-}
 #screen {
   display: grid;
   place-items: center;
@@ -1027,4 +1024,39 @@ button:disabled {
   #videoDock { width: min(92vw, 355px); justify-self: center; }
   #screen #frame { width: 100%; height: 200px; }
   #lyricsBtn { font-size: 11px; padding: 0 6px; height: 26px; }
+}
+#syncTools {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#syncTools button {
+  font-size: 12px;
+  height: 32px;
+  padding-inline: 9px;
+}
+#adDelay { color: var(--accent); }
+#holdBanner {
+  position: fixed;
+  z-index: 150;
+  top: 84px;
+  left: 3vw;
+  max-width: min(55vw, 530px);
+  max-height: 14vh;
+  overflow: auto;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.delayLabel { font-size: 12px; color: var(--accent); margin-top: 5px; }
+#people li.delayed::before { box-shadow: 0 0 0 4px #ff582b33; }
+@media (max-width:720px) {
+  #holdBanner { position: absolute; top: 112px; max-width: 94vw; font-size: 12px; }
 }

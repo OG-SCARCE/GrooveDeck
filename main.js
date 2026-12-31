@@ -1,12 +1,12 @@
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=13";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=14";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=13";
+import { youtube, readPlaylist } from "./player.js?v=14";
 import { cleanName } from "./names.js";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=13")).createRooms(notice),
+    : (await import("./rooms.js?v=14")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -92,7 +92,15 @@ function step(delta) {
 function toggle() {
   control(state.index, !state.playing, position());
 }
+const myDelay = () => state.delays?.[state.selfIndex];
+function reportDelay(reason) {
+  if (state.code && state.playing && track().video && state.count > 1)
+    socket.emit("readiness", { trackId: track().trackId, reason });
+}
 const yt = youtube({
+  shared: () => !!state.code && state.count > 1,
+  hold: () => state.held ? myDelay() || "peer" : null,
+  reportDelay,
   notice,
   position,
   playing: () => state.playing,
@@ -137,11 +145,10 @@ $("unlock").onclick = sync;
 audio.onloadedmetadata = sync;
 audio.onended = () => {
   if (!state.code && state.playing) step(1);
-  else if (socket.share && state.code && !track().video)
-    socket.emit("audioEnd", state.index);
 };
 audio.onerror = () => notice("Cannot play this audio file");
 setInterval(() => {
+  if (state.code && track().video && socket.connected) yt.check();
   if (state.code && state.playing && socket.connected) sync();
 }, 1000);
 function clock() {
@@ -175,7 +182,7 @@ function recover(code, saved) {
   const retry = () => {
     if (id !== attemptId) return;
     if (++attempt >= 9) {
-      if (socket.share) socket.emit("unload");
+      if (socket.peerRoom) socket.emit("unload");
       apply(solo());
       stopRetry();
       dismissBoot();
@@ -191,7 +198,7 @@ function recover(code, saved) {
     );
   };
   if (!socket.connected) return retry();
-  const restore = socket.share && saved?.host ? saved : null;
+  const restore = socket.peerRoom && saved?.host ? saved : null;
   socket
     .timeout(6500)
     .emit(
@@ -243,7 +250,7 @@ socket.on("closed", () => {
 });
 socket.on("connect", () => {
   clock();
-  if (!socket.share && state.code && !reconnecting)
+  if (!socket.peerRoom && state.code && !reconnecting)
     recover(state.code, readSession(state.code));
 });
 socket.on("disconnect", () => {
@@ -287,7 +294,7 @@ function enter(code, create, name) {
       modal.close();
       if (create)
         notice(
-          socket.share
+          socket.peerRoom
             ? "Room created. Tap the code to invite friends."
             : "Room created. Tap the code to copy the invite link.",
         );
@@ -302,9 +309,6 @@ function leave() {
 }
 function apply(s) {
   if (!s.code) closePoll();
-  if (!state.code && s.code)
-    for (const t of state.tracks)
-      if (t.src.startsWith("blob:")) URL.revokeObjectURL(t.src);
   const empty = !s.tracks.length;
   $("empty").hidden = !empty;
   $("stage").hidden = empty;
@@ -345,7 +349,14 @@ function apply(s) {
   const t = track();
   const sourceKey = t.trackId || t.src;
   $("videoDock").hidden = !t.video;
-  $("resync").hidden = !s.code || !t.video;
+  $("syncTools").hidden = !s.code || !t.video;
+  $("adDelay").hidden = !s.playing || s.count < 2;
+  $("adDelay").textContent = myDelay() === "ad" ? "I’m ready" : "Ad playing";
+  $("resync").disabled = !!s.held;
+  $("holdBanner").hidden = !s.held;
+  $("holdBanner").title = "The room resumes when everyone is ready. Each hold expires after 90 seconds.";
+  $("holdBanner").textContent = s.held ? "Paused · " + s.delays.flatMap((reason, i) =>
+    reason ? [s.names[i] + " — " + delayLabel(reason)] : []).join(" · ") : "";
   $("lyricsBtn").hidden = !t.src;
   if (loaded !== sourceKey) {
     $("lyrics").close();
@@ -606,6 +617,9 @@ $("confirmKick").onclick = () => {
 $("lockRoom").onclick = () => {
   if (state.isHost) socket.emit("lock", !state.locked);
 };
+function delayLabel(reason) {
+  return reason === "ad" ? "Not ready · Ad playing" : "Not ready · Loading";
+}
 function renderListeners() {
   $("lockRoom").hidden = !state.isHost;
   $("lockRoom").textContent = state.locked ? "Unlock room" : "Lock room";
@@ -618,7 +632,17 @@ function renderListeners() {
     const row = document.createElement("li");
     const name = document.createElement("bdi");
     name.textContent = cleanName(names[i]) || "Listener";
-    row.append(name);
+    const info = document.createElement("div");
+    info.append(name);
+    const delay = state.delays?.[i];
+    if (delay) {
+      const status = document.createElement("div");
+      status.className = "delayLabel";
+      status.textContent = delayLabel(delay);
+      info.append(status);
+      row.classList.add("delayed");
+    }
+    row.append(info);
     if (i === state.selfIndex) {
       const you = document.createElement("small");
       you.textContent = "You";
@@ -656,7 +680,7 @@ function open(join, create = false) {
   $("enterRoom").textContent = title;
   $("codeField").hidden = $("code").disabled = create;
   $("form").hidden = !join;
-  $("queue").hidden = $("upload").hidden = join;
+  $("queue").hidden = $("queueAdd").hidden = join;
   $("error").textContent = "";
   modal.showModal();
   if (join) $("displayName").focus();
@@ -690,7 +714,7 @@ const library = $("library"),
   query = $("query");
 $("first").onclick =
   $("add").onclick =
-  $("upload").onclick =
+  $("queueAdd").onclick =
     () => {
       modal.close();
       updateQuery();
@@ -698,7 +722,6 @@ $("first").onclick =
       query.focus();
     };
 $("dismiss").onclick = () => library.close();
-$("local").onclick = () => $("files").click();
 function updateQuery() {
   const input = query.value.trim();
   if (!videoId(input) && playlistId(input)) {
@@ -764,65 +787,6 @@ $("search").onsubmit = async (e) => {
   } else socket.emit("video", item);
 };
 
-$("files").onchange = (e) => {
-  const files = [...e.target.files];
-  e.target.value = "";
-  if (!files.length) return;
-  modal.close();
-  library.close();
-  if (!state.code) {
-    previewFiles(files);
-  } else upload(files);
-};
-async function previewFiles(files) {
-  const demo = state.tracks;
-  const tracks = [...demo];
-  for (const file of files) {
-    if (file.size > 25 * 1024 * 1024 || tracks.length >= 250) {
-      notice("File too large or playlist full");
-      continue;
-    }
-    const src = URL.createObjectURL(file);
-    const length = await new Promise((resolve) => {
-      const a = new Audio();
-      const timer = setTimeout(() => resolve(0), 12000);
-      a.onloadedmetadata = () => {
-        clearTimeout(timer);
-        resolve(a.duration);
-      };
-      a.onerror = () => {
-        clearTimeout(timer);
-        resolve(0);
-      };
-      a.src = src;
-    });
-    if (length && Number.isFinite(length))
-      tracks.push({
-        src,
-        duration: length,
-        title: file.name,
-        artist: "Local file",
-        art: tracks.length % 9,
-      });
-    else {
-      URL.revokeObjectURL(src);
-      notice("Audio unavailable");
-    }
-  }
-  if (state.tracks !== demo) {
-    tracks.slice(demo.length).forEach((t) => URL.revokeObjectURL(t.src));
-    return;
-  }
-  if (tracks.length > demo.length)
-    apply({
-      ...state,
-      tracks,
-      index: demo.length,
-      position: 0,
-      waiting: false,
-      playing: false,
-    });
-}
 let importing;
 function openImport(value = "") {
   if (!state.isHost) return;
@@ -877,38 +841,6 @@ $("listForm").onsubmit = async (e) => {
     $("loadList").disabled = false;
   }
 };
-async function upload(files) {
-  const code = state.code;
-  for (const file of files) {
-    if (code !== state.code) return;
-    if (file.size > 25 * 1024 * 1024) {
-      notice("Choose files under 25 MB");
-      continue;
-    }
-    const body = new FormData();
-    body.append("audio", file);
-    notice("Uploading " + file.name);
-    try {
-      if (socket.share) {
-        await socket.share(file);
-        notice("Song shared with the room");
-        continue;
-      }
-      const res = await fetch("/upload/" + code, {
-        method: "POST",
-        headers: { "x-client": socket.id },
-        body,
-      });
-      if (!res.ok) {
-        notice(await res.text());
-        continue;
-      }
-      notice("Added to playlist");
-    } catch {
-      notice("Upload failed");
-    }
-  }
-}
 $("abortResume").onclick = () => {
   forget(state.code || code);
   leave();
@@ -970,6 +902,10 @@ socket.on("poll", p => {
 for (const choice of ["accept", "reject"])
   $(choice).onclick = () => socket.emit("vote", { id: currentPoll, accept: choice === "accept" });
 
+$("adDelay").onclick = () => {
+  yt.resetCheck();
+  reportDelay(myDelay() === "ad" ? "ready" : "ad");
+};
 $("resync").onclick = () => yt.resync();
 apply(solo());
 tick();
@@ -978,8 +914,8 @@ const saved = code && history.state?.room === code && readSession(code);
 if (saved) {
   reconnecting = true;
   $("bootStatus").textContent = "Restoring · " + code;
-  const restored = socket.share && saved.host ? await hydrate(saved) : saved;
-  if (restored.missing) notice("Some uploads could not be restored.");
+  const restored = socket.peerRoom && saved.host ? await hydrate(saved) : saved;
+  if (restored.missing) notice("Old audio uploads were skipped. Add YouTube links instead.");
   recover(code, restored);
 } else {
   dismissBoot(() => {
@@ -989,7 +925,7 @@ if (saved) {
     }
   });
 }
-if (socket.share) prune();
+if (socket.peerRoom) prune();
 window.addEventListener("pagehide", () => {
   if (state.code && state.isHost && !reconnecting) {
     try {
@@ -1001,7 +937,7 @@ window.addEventListener("pagehide", () => {
       });
     } catch {}
   }
-  if (socket.share) socket.emit("unload");
+  if (socket.peerRoom) socket.emit("unload");
 });
 window.addEventListener("pageshow", (e) => {
   if (e.persisted && state.code) location.reload();

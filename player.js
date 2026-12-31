@@ -23,6 +23,9 @@ function loadAPI() {
 }
 export function youtube({
   notice,
+  shared,
+  hold,
+  reportDelay,
   position,
   playing,
   waiting,
@@ -39,18 +42,49 @@ export function youtube({
     blocked = false,
     requested = false,
     failed = false;
+  let lastTime, stalledAt, reported = false;
+  function resetCheck() {
+    lastTime = stalledAt = undefined;
+    reported = false;
+  }
+  // The iframe exposes playback and buffering, not the reason for a stall.
+  // Only explicit listener reports get the "Ad playing" label.
+  function check() {
+    if (!shared() || !playing() || failed) return resetCheck();
+    const delay = hold();
+    if (delay === "peer" || delay === "ad") return resetCheck();
+    const status = ready ? player.getPlayerState() : -1;
+    const now = Date.now();
+    const time = ready ? player.getCurrentTime() : 0;
+    const moving = status === 1 && lastTime !== undefined && time > lastTime + 0.05;
+    lastTime = time;
+    if (moving) {
+      stalledAt = now;
+      reported = false;
+      if (delay === "loading") reportDelay("ready");
+    } else {
+      stalledAt ??= now;
+      if (!reported && !delay && now - stalledAt >= 3000) {
+        reported = true;
+        reportDelay("loading");
+      }
+    }
+  }
   function sync() {
     if (!ready || failed) return;
     const status = player.getPlayerState();
     const length = player.getDuration();
     if (length > 0) duration(length);
-    if (!playing()) {
-      if (status === 1 || status === 3) player.pauseVideo();
+    const delay = hold();
+    if (delay === "ad") return;
+    if (!playing() || delay === "peer") {
       requested = false;
+      if (status === 1 || status === 3) player.pauseVideo();
       blocked = false;
       return;
     }
     if (blocked || status === 3) return;
+    if (delay === "loading" && status === 1) return;
     if (status === 1 && waiting()) {
       started();
       return;
@@ -68,6 +102,7 @@ export function youtube({
       player.seekTo(target, true);
   }
   async function select(id) {
+    resetCheck();
     const token = ++version;
     player?.destroy();
     player = null;
@@ -99,6 +134,7 @@ export function youtube({
           onError: () => {
             if (token === version) {
               failed = true;
+              if (hold() === "loading") reportDelay("ready");
               notice("YouTube playback unavailable. Choose another track.");
             }
           },
@@ -111,17 +147,20 @@ export function youtube({
               if (!playing()) change(true, player.getCurrentTime());
               else sync();
             }
-            if (e.data === 2 && playing() && requested) {
+            if (e.data === 2 && playing() && requested && !hold()) {
               requested = false;
               change(false, player.getCurrentTime());
             }
-            if (e.data === 0 && playing()) ended();
+            if (e.data === 0 && playing() && !hold()) ended();
           },
         },
       });
     } catch {
-      if (token === version)
+      if (token === version) {
+        failed = true;
+        if (hold() === "loading") reportDelay("ready");
         notice("YouTube player unavailable. Check your connection.");
+      }
     }
   }
   function resync() {
@@ -130,7 +169,7 @@ export function youtube({
     if (!waiting() && position() < player.getDuration()) player.seekTo(position(), true);
     sync();
   }
-  return { sync, select, resync };
+  return { sync, select, resync, check, resetCheck };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.

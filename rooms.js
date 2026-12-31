@@ -1,5 +1,5 @@
+import { readiness } from "./readiness.js";
 import { playbackPoll } from "./polls.js";
-import { cacheAudio, discardAudio } from "./resume.js?v=13";
 import { removeEntry } from "./queue.js";
 
 // Only the host receives a listener's private key. Tracks carry its digest,
@@ -19,8 +19,7 @@ export function createRooms(notice) {
   const handlers = {},
     clients = new Set(),
     kicked = new Set(),
-    tracks = [],
-    files = [];
+    tracks = [];
   let myName,
     memberKey,
     peer,
@@ -30,7 +29,6 @@ export function createRooms(notice) {
     timeout,
     joining,
     ping,
-    bytes = 0,
     latest,
     serial = Promise.resolve();
   let endedIndex = -1,
@@ -41,7 +39,7 @@ export function createRooms(notice) {
     activeState,
     watchdog,
     probeTimer;
-  const max = 25 * 1024 * 1024;
+  const readinessState = readiness(broadcast);
   const polls = playbackPoll(
     () => new Map([[null, myName], ...[...clients].map(c => [c, c.displayName])]),
     (c, poll) => {
@@ -51,6 +49,7 @@ export function createRooms(notice) {
     control,
   );
   function clear() {
+    readinessState.clear();
     polls.cancel();
     clearTimeout(timer);
     clearTimeout(timeout);
@@ -65,8 +64,7 @@ export function createRooms(notice) {
     clients.clear();
     kicked.clear();
     old?.destroy();
-    tracks.splice(0).forEach((t) => URL.revokeObjectURL(t.src));
-    files.length = bytes = 0;
+    tracks.length = 0;
   }
   function fail(reason) {
     const cb = joining;
@@ -119,86 +117,7 @@ export function createRooms(notice) {
     });
   }
   function send(c, m) {
-    if (!m.file && !m.video && !m.removed) {
-      if (c.open) c.send(m);
-      return;
-    }
-    // Keep packets below the WebRTC message limit and serialize each peer's queue.
-    const file = m.file;
-    const work = (outbound.get(c) || Promise.resolve()).then(async () => {
-      if (!c.open || c.kicked) return;
-      if (m.removed) return c.send(m);
-      if (m.video) {
-        c.send({ video: m.video, slot: m.slot });
-        return;
-      }
-      const data = new Uint8Array(file.data);
-      c.send({
-        start: true,
-        slot: m.slot,
-        request: file.request,
-        addedBy: file.addedBy,
-        trackId: file.trackId,
-        owner: file.owner,
-        size: data.length,
-        name: file.name,
-        type: file.type,
-      });
-      for (let i = 0; i < data.length; i += 8192) {
-        while (c.open && !c.kicked && c.dataChannel.bufferedAmount > 256 * 1024)
-          await new Promise((r) => setTimeout(r, 20));
-        if (!c.open || c.kicked) return;
-        c.send({
-          part: btoa(String.fromCharCode(...data.subarray(i, i + 8192))),
-        });
-      }
-    });
-    outbound.set(
-      c,
-      work.catch(() => notice("File transfer interrupted")),
-    );
-    return work;
-  }
-  const outbound = new WeakMap(),
-    inbound = new WeakMap();
-  function receive(c, m) {
-    if (m.start) {
-      if (Number.isInteger(m.size) && m.size > 0 && m.size <= max)
-        inbound.set(c, {
-          name: m.name,
-          slot: m.slot,
-          request: m.request,
-          addedBy: m.addedBy,
-          trackId: m.trackId,
-          owner: m.owner,
-          type: m.type,
-          offset: 0,
-          data: new Uint8Array(m.size),
-        });
-    }
-    const f = inbound.get(c);
-    if (!f || typeof m.part !== "string" || m.part.length > 12000) return;
-    try {
-      const text = atob(m.part);
-      if (text.length > f.data.length - f.offset) throw Error();
-      for (let j = 0; j < text.length; j++)
-        f.data[f.offset++] = text.charCodeAt(j);
-      if (f.offset === f.data.length) {
-        inbound.delete(c);
-        return {
-          slot: f.slot,
-          request: f.request,
-          addedBy: f.addedBy,
-          trackId: f.trackId,
-          owner: f.owner,
-          name: f.name,
-          type: f.type,
-          data: f.data.buffer,
-        };
-      }
-    } catch {
-      inbound.delete(c);
-    }
+    if (c.open && !c.kicked) c.send(m);
   }
   function broadcast() {
     polls.check(room, tracks);
@@ -206,6 +125,7 @@ export function createRooms(notice) {
     room.ids = tracks.map(t => t.trackId);
     room.count = clients.size + 1;
     const members = [...clients].sort((a, b) => a.joined - b.joined);
+    readinessState.reconcile(room, tracks[room.index], [null, ...members]);
     room.names = [myName, ...members.map((c) => c.displayName)];
     room.order = members.map((c) => c.peer);
     for (const [rank, c] of members.entries())
@@ -245,20 +165,11 @@ export function createRooms(notice) {
       );
     broadcast();
   }
-  function releaseFile(index, t) {
-    const [file] = files.splice(index, 1);
-    if (!file.video) {
-      bytes -= file.data.byteLength;
-      URL.revokeObjectURL(t.src);
-      discardAudio(t.cacheId);
-    }
-  }
   function remove(id, client) {
     if (!room || host || handoff) return;
     const result = removeEntry(room, tracks, id, !client, client?.owner);
     if (!result) return;
-    const { index, current, track } = result;
-    releaseFile(index, track);
+    const { current } = result;
     room.revision = crypto.randomUUID();
     for (const c of clients) send(c, { removed: id });
     if (!current) return broadcast();
@@ -267,7 +178,7 @@ export function createRooms(notice) {
     room.waiting = true;
     control({ index: room.index, position: 0, playing: room.playing });
   }
-  function place(t, entry, slot) {
+  function place(t, slot) {
     const pos =
       host && Number.isInteger(slot)
         ? slot
@@ -276,10 +187,9 @@ export function createRooms(notice) {
           : insertion(tracks, room.index, t.request);
     if (!host) room.revision = crypto.randomUUID();
     tracks.splice(pos, 0, t);
-    files.splice(pos, 0, entry);
     if (!host) {
       for (const c of clients)
-        send(c, t.video ? { video: t, slot: pos } : { file: entry, slot: pos });
+        send(c, { video: t, slot: pos });
     } else if (latest) deliver(latest);
   }
   function addVideo(item, slot, sender = myName, owner = null) {
@@ -293,94 +203,10 @@ export function createRooms(notice) {
         t.owner = host ? data.owner : owner;
         t.addedBy = host ? cleanName(data.addedBy) : sender;
         t.request = host ? !!data.request : !Array.isArray(item);
-        place(t, t, slot);
+        place(t, slot);
       }
       if (!host) broadcast();
     });
-  }
-  function add(file, sender = myName, owner = null) {
-    const session = peer;
-    const work = serial.then(async () => {
-      if (!session || session !== peer) return;
-      if (
-        tracks.length >= 250 ||
-        !(file?.data instanceof ArrayBuffer) ||
-        file.data.byteLength > max ||
-        bytes + file.data.byteLength > 100 * 1024 * 1024 ||
-        typeof file.name !== "string" ||
-        !/^audio\/[a-z0-9.+-]+$/i.test(file.type)
-      )
-        throw Error();
-      const src = URL.createObjectURL(
-        new Blob([file.data], { type: file.type }),
-      );
-      const audio = new Audio();
-      const duration = await new Promise((resolve) => {
-        const stop = setTimeout(() => resolve(0), 15000);
-        audio.onloadedmetadata = () => {
-          clearTimeout(stop);
-          resolve(audio.duration);
-        };
-        audio.onerror = () => {
-          clearTimeout(stop);
-          resolve(0);
-        };
-        audio.preload = "metadata";
-        audio.src = src;
-      });
-      if (
-        session !== peer ||
-        !Number.isFinite(duration) ||
-        duration < 1 ||
-        duration > 7200
-      ) {
-        URL.revokeObjectURL(src);
-        throw Error();
-      }
-      let cacheId;
-      if (!host && typeof window !== "undefined") {
-        cacheId = crypto.randomUUID();
-        try {
-          await cacheAudio(cacheId, {
-            data: file.data,
-            name: file.name,
-            type: file.type,
-          });
-        } catch {
-          notice(
-            "Browser storage unavailable. This upload won't survive a refresh.",
-          );
-        }
-        if (session !== peer) {
-          URL.revokeObjectURL(src);
-          return;
-        }
-      }
-      bytes += file.data.byteLength;
-      const trackId = host ? file.trackId : crypto.randomUUID();
-      if (host) owner = file.owner;
-      const addedBy = host ? cleanName(file.addedBy) : sender;
-      const request = host ? !!file.request : true;
-      place(
-        {
-          request,
-          addedBy,
-          trackId,
-          owner,
-          cacheId,
-          src,
-          title: file.name.slice(0, 90),
-          artist: "Room upload",
-          art: tracks.length % 9,
-          duration,
-        },
-        { ...file, request, addedBy, trackId, owner },
-        file.slot,
-      );
-      if (!host) broadcast();
-    });
-    serial = work.catch(() => {});
-    return work;
   }
   function eject(c) {
     c.kicked = true;
@@ -419,8 +245,7 @@ export function createRooms(notice) {
         return;
       }
       if (!c.metadata?.revision)
-        for (const file of files)
-          send(c, file.video ? { video: file } : { file });
+        for (const video of tracks) send(c, { video });
       broadcast();
     });
     c.on("data", async (m) => {
@@ -428,12 +253,11 @@ export function createRooms(notice) {
       if (!c.owner) c.owner = await identity;
       if (!clients.has(c)) return;
       if (m.remove) remove(m.remove, c);
+      if (m.readiness) readinessState.report(c, m.readiness, room, tracks[room.index]);
       if (m.control) polls.ask(c, m.control, room, tracks);
       if (m.vote) polls.vote(c, m.vote, room, tracks);
       if (m.clock) send(c, { now: Date.now() });
       if (m.video && !Array.isArray(m.video)) addVideo(m.video, undefined, c.displayName, c.owner);
-      const file = receive(c, m);
-      if (file) add(file, c.displayName, c.owner).catch(() => send(c, { invalid: true }));
     });
     const drop = () => {
       if (clients.delete(c)) broadcast();
@@ -464,7 +288,7 @@ export function createRooms(notice) {
       revision: data.restore?.revision || crypto.randomUUID(),
     };
     joining = cb;
-    const id = "groovedeck-v13-" + code;
+    const id = "groovedeck-v14-" + code;
     const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
     timeout = setTimeout(
       () => fail("Could not connect. Check the room code and network."),
@@ -513,16 +337,6 @@ export function createRooms(notice) {
               t.request = entry.request;
               t.addedBy = cleanName(entry.addedBy);
               tracks.push(t);
-              files.push(t);
-            } else if (entry.file) {
-              const { file, ...t } = entry;
-              t.trackId ||= crypto.randomUUID();
-              t.src = URL.createObjectURL(
-                new Blob([file.data], { type: file.type }),
-              );
-              bytes += file.data.byteLength;
-              tracks.push(t);
-              files.push({ ...file, request: t.request, addedBy: t.addedBy, trackId: t.trackId, owner: t.owner });
             }
           }
         }
@@ -580,7 +394,7 @@ export function createRooms(notice) {
     scheduleProbe(explicit ? 1600 : 1100);
   }
   function advanceLocally() {
-    if (!activeState?.playing || !tracks.length) return;
+    if (!activeState?.playing || activeState.held || !tracks.length) return;
     const index = (activeState.index + 1) % tracks.length;
     deliver({
       ...activeState,
@@ -629,24 +443,6 @@ export function createRooms(notice) {
         });
       } else broadcast();
       notice("You're now the host");
-      // Upload bytes already reside on every listener. Persist only the
-      // promoted host's copy for same-tab refresh recovery.
-      for (const [i, file] of files.entries()) {
-        if (file.video || typeof window === "undefined") continue;
-        const track = tracks[i],
-          cacheId = crypto.randomUUID();
-        cacheAudio(cacheId, {
-          data: file.data,
-          name: file.name,
-          type: file.type,
-        })
-          .then(() => {
-            if (peer !== candidate) return;
-            track.cacheId = cacheId;
-            deliver({ ...activeState });
-          })
-          .catch(() => notice("Uploads may not survive a refresh"));
-      }
     });
     candidate.on("connection", (c) => {
       if (peer === candidate) accept(c);
@@ -720,18 +516,11 @@ export function createRooms(notice) {
         serial = serial.then(() => {
           if (peer !== p || host !== c) return;
           const i = tracks.findIndex(t => t.trackId === m.removed);
-          if (i >= 0) releaseFile(i, tracks.splice(i, 1)[0]);
+          if (i >= 0) tracks.splice(i, 1);
           if (latest) deliver(latest);
         });
       }
       if (m.video && !Array.isArray(m.video)) addVideo(m.video, m.slot);
-      const file = receive(c, m);
-      if (file)
-        add(file).catch(() => {
-          if (peer === p && host === c)
-            fail("Cannot load a shared track on this device.");
-        });
-      if (m.invalid) notice("Host couldn't load that file. Try MP3.");
     });
     const end = () => {
       if (peer !== p || host !== c) return;
@@ -760,7 +549,7 @@ export function createRooms(notice) {
         });
       if (
         host &&
-        (k === "ended" || k === "audioEnd") &&
+        k === "ended" &&
         activeState?.index === d
       ) {
         endedIndex = d;
@@ -772,6 +561,10 @@ export function createRooms(notice) {
         room.locked = d;
         room.allowed = d ? [...clients].map(c => c.owner).filter(Boolean) : [];
         broadcast();
+      }
+      if (k === "readiness" && room && !handoff) {
+        if (host) send(host, { readiness: d });
+        else readinessState.report(null, d, room, tracks[room.index]);
       }
       if (k === "vote" && room && !handoff) {
         if (host) send(host, { vote: d });
@@ -803,12 +596,12 @@ export function createRooms(notice) {
         if (host) send(host, { video: d });
         else addVideo(d);
       }
-      if (k === "started" && !host && room?.waiting && room.index === d) {
+      if (k === "started" && !host && room?.waiting && !room.held && room.index === d) {
         room.waiting = false;
         room.at = Date.now();
         broadcast();
       }
-      if (k === "ended" && !host && room?.playing && room.index === d)
+      if (k === "ended" && !host && room?.playing && !room.held && room.index === d)
         control({
           index: (d + 1) % tracks.length,
           playing: tracks.length > 1,
@@ -825,17 +618,6 @@ export function createRooms(notice) {
         } else d(null, Date.now());
       }
     },
-    async share(file) {
-      if (handoff) throw Error("Host switching");
-      const session = peer;
-      const item = {
-        name: file.name.replace(/\.[^.]+$/, ""),
-        type: file.type,
-        data: await file.arrayBuffer(),
-      };
-      if (!session || peer !== session) throw Error();
-      if (host) await send(host, { file: item });
-      else await add(item);
-    },
+    peerRoom: true,
   };
 }
