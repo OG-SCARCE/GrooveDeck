@@ -1,4 +1,4 @@
-import { readiness } from "./readiness.js?v=15";
+import { readiness } from "./readiness.js?v=16";
 import { playbackPoll } from "./polls.js";
 import { removeEntry } from "./queue.js";
 
@@ -288,7 +288,7 @@ export function createRooms(notice) {
       revision: data.restore?.revision || crypto.randomUUID(),
     };
     joining = cb;
-    const id = "groovedeck-v15-" + code;
+    const id = "groovedeck-v16-" + code;
     const p = (peer = new Peer(data.create ? id : undefined, { secure: true }));
     timeout = setTimeout(
       () => fail("Could not connect. Check the room code and network."),
@@ -569,6 +569,10 @@ export function createRooms(notice) {
       if (k === "vote" && room && !handoff) {
         if (host) send(host, { vote: d });
         else polls.vote(null, d, room, tracks);
+      }
+      if (k === "continueWithout" && room && !host && !handoff) {
+        const target = [...clients].find(c => c.kickId === d?.target);
+        if (target) readinessState.continueWithout(target, d.round);
       }
       if (k === "kick" && room && !host && !handoff) {
         const target = [...clients].find(c => c.kickId === d);

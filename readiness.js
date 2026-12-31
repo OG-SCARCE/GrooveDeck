@@ -2,6 +2,7 @@
 // Only a player paused at that position can acknowledge this hold.
 export function readiness(refresh, countdownMs = 3000) {
   const states = new Map();
+  const bypassed = new Set();
   let source, round, deadline, timer, checkpoint;
   function stopCountdown() {
     clearTimeout(timer);
@@ -18,18 +19,32 @@ export function readiness(refresh, countdownMs = 3000) {
   function clear() {
     stopCountdown();
     states.clear();
+    bypassed.clear();
     source = round = checkpoint = null;
+  }
+  // Only the coordinator can invoke this. Never accept an old button press
+  // for a different hold, or let a late player re-freeze the room on catch-up.
+  function continueWithout(id, expectedRound) {
+    if (!round || expectedRound !== round || deadline || !states.has(id) ||
+        states.get(id) === "ready" || bypassed.has(id)) return;
+    bypassed.add(id);
+    refresh();
   }
   function report(id, data, room, track) {
     if (!room?.playing || !track?.video || !track.trackId ||
         data?.trackId !== track.trackId || !states.has(id)) return;
     const old = states.get(id);
-    const reason = data.reason;
+    let reason = data.reason;
+    if (reason === "catchup") {
+      if (!bypassed.has(id) || old !== "ad") return;
+      reason = round ? "aligning" : "syncing";
+    }
     if (old === reason) return;
     if (reason === "ready") {
       if (!round || data.round !== round) return;
     } else if (reason === "synced" || reason === "syncing") {
       if (round) return;
+      if (reason === "synced") bypassed.delete(id);
     } else if (!["ad","loading","blocked","error","aligning"].includes(reason)) return;
     if (reason === "aligning" && !round) return;
     states.set(id, reason);
@@ -46,11 +61,15 @@ export function readiness(refresh, countdownMs = 3000) {
       clear();
       source = track?.trackId;
     }
-    for (const id of states.keys()) if (!ids.includes(id)) states.delete(id);
+    for (const id of states.keys()) if (!ids.includes(id)) {
+      states.delete(id);
+      bypassed.delete(id);
+    }
+    bypassed.delete(ids[0]);
     if (active) {
       for (const id of ids) if (!states.has(id)) states.set(id, round ? "aligning" : "syncing");
       const delayed = value => ["ad","loading","blocked","error"].includes(value);
-      if (!round && [...states.values()].some(delayed)) {
+      if (!round && ids.some(id => !bypassed.has(id) && delayed(states.get(id)))) {
         if (!room.waiting) room.position += Math.max(0, now - room.at) / 1000;
         room.at = now;
         room.waiting = true;
@@ -65,7 +84,7 @@ export function readiness(refresh, countdownMs = 3000) {
         for (const id of ids) if (states.get(id) === "ready") states.set(id,"aligning");
       }
       if (round) {
-        if (!ids.every(id => states.get(id) === "ready")) stopCountdown();
+        if (!ids.every(id => bypassed.has(id) || states.get(id) === "ready")) stopCountdown();
         else if (!deadline) {
           deadline = now + countdownMs;
           timer = setTimeout(wake, countdownMs);
@@ -75,17 +94,19 @@ export function readiness(refresh, countdownMs = 3000) {
           room.at = deadline;
           stopCountdown();
           round = null;
-          for (const id of ids) states.set(id,"syncing");
+          for (const id of ids)
+            if (!bypassed.has(id) || !delayed(states.get(id))) states.set(id,"syncing");
         }
       }
     }
     room.round = round || null;
     room.resumeAt = deadline || 0;
     room.held = !!round;
+    room.bypassed = ids.map(id => bypassed.has(id));
     room.syncStates = ids.map(id => !track ? "idle" : !room.playing ? "paused" :
       states.get(id) || "solo");
     room.delays = room.syncStates.map(value =>
       ["loading","ad","blocked","error"].includes(value) ? value : null);
   }
-  return { report, reconcile, clear };
+  return { report, reconcile, continueWithout, clear };
 }

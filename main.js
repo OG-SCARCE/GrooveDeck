@@ -6,7 +6,7 @@ import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=15")).createRooms(notice),
+    : (await import("./rooms.js?v=16")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -95,13 +95,14 @@ function toggle() {
   control(state.index, !state.playing, position());
 }
 const myDelay = () => state.delays?.[state.selfIndex];
+const leftBehind = () => state.bypassed?.[state.selfIndex] && myDelay() === "ad";
 function reportDelay(reason) {
   if (state.code && state.playing && track().video && state.count > 1)
     socket.emit("readiness", { trackId: track().trackId, round: state.round, reason });
 }
 const yt = youtube({
   shared: () => !!state.code && state.count > 1,
-  hold: () => state.held && !localStart() ? state.syncStates[state.selfIndex] : null,
+  hold: () => leftBehind() ? "ad" : state.held && !localStart() ? state.syncStates[state.selfIndex] : null,
   reportDelay,
   notice,
   position,
@@ -313,12 +314,14 @@ let startTimer;
 function updateCountdown() {
   clearTimeout(startTimer);
   const left = state.resumeAt - roomNow();
-  $("countdown").hidden = $("listCountdown").hidden = !(left > 0);
+  $("countdown").hidden = $("listCountdown").hidden = !(left > 0) || leftBehind();
   if (!state.resumeAt) return;
   if (left <= 0) return sync();
   const n = Math.min(3, Math.ceil(left / 1000));
   $("seconds").textContent = n;
-  $("listCountdown").textContent = "Everyone ready · Resuming in " + n;
+  const label = state.bypassed?.some(Boolean) ? "Room resuming" : "Everyone ready";
+  $("countLabel").textContent = label;
+  $("listCountdown").textContent = label + " · Resuming in " + n;
   $("resumePoint").textContent = "Resuming at " + time(state.position);
   startTimer = setTimeout(updateCountdown, Math.max(1, left - (n - 1) * 1000));
 }
@@ -337,6 +340,7 @@ function apply(s) {
 
   const added =
     s.code && s.code === state.code && s.tracks.length > state.tracks.length;
+  const wasBehind = leftBehind();
   state = s;
   if (added)
     notice(
@@ -367,12 +371,18 @@ function apply(s) {
   $("syncTools").hidden = !s.code || !t.video;
   $("adDelay").hidden = !s.playing || s.count < 2;
   $("adDelay").textContent = myDelay() === "ad" ? "I’m ready" : "Ad playing";
-  $("resync").disabled = !!s.held && !myDelay();
+  $("resync").disabled = !!leftBehind() || (!!s.held && !myDelay());
   $("resync").textContent = myDelay() === "error" ? "Retry player" : "Sync with room";
-  $("holdBanner").hidden = !s.held || !!s.resumeAt;
+  const banner = $("holdBanner");
+  banner.hidden = !leftBehind() && (!s.held || !!s.resumeAt);
   const delayed = s.delays?.flatMap((reason, i) =>
-    reason ? [s.names[i] + " — " + delayLabel(reason)] : []) || [];
-  $("holdBanner").textContent = delayed.length ? "Paused · " + delayed.join(" · ") : "Aligning players…";
+    reason && !s.bypassed?.[i] ? [s.names[i] + " — " + delayLabel(reason)] : []) || [];
+  banner.textContent = leftBehind() ? "The room can continue. Tap I’m ready after your ad to catch up."
+    : delayed.length ? "Paused · " + delayed.join(" · ") : "Aligning players…";
+  if (!banner.hidden && s.isHost)
+    s.names.forEach((name, i) => {
+      if (canContinue(i) && s.delays[i]) banner.append(continueButton(i, name));
+    });
   updateCountdown();
   $("lyricsBtn").hidden = !t.src;
   if (loaded !== sourceKey) {
@@ -403,7 +413,8 @@ function apply(s) {
     lastTracks = key;
     lastIndex = s.index;
   }
-  sync();
+  if (wasBehind && !leftBehind() && s.playing && !s.held && s.bypassed?.[s.selfIndex]) yt.resync();
+  else sync();
 }
 const titles = new Map(),
   requests = new Map(),
@@ -642,6 +653,18 @@ function delayLabel(reason) {
     blocked: "Not ready · Tap play", error: "Not ready · Player error",
   })[reason] || "Connecting…";
 }
+function canContinue(i) {
+  return state.isHost && state.held && !state.resumeAt && i > 0 &&
+    state.kickIds?.[i - 1] && !state.bypassed?.[i] && state.syncStates[i] !== "ready";
+}
+function continueButton(i, name) {
+  const target = state.kickIds[i - 1], round = state.round;
+  const button = document.createElement("button");
+  button.className = "continueWithout";
+  button.textContent = "Resume without " + name;
+  button.onclick = () => socket.emit("continueWithout", {target, round});
+  return button;
+}
 function renderListeners() {
   $("lockRoom").hidden = !state.isHost;
   $("lockRoom").textContent = state.locked ? "Unlock room" : "Lock room";
@@ -659,8 +682,9 @@ function renderListeners() {
     const value = state.syncStates?.[i];
     const status = document.createElement("div");
     status.className = "syncLabel";
-    status.textContent = delayLabel(value);
+    status.textContent = delayLabel(value) + (state.bypassed?.[i] ? " · Room continuing" : "");
     info.append(status);
+    if (canContinue(i)) info.append(continueButton(i, name.textContent));
     row.classList.toggle("delayed", !!state.delays?.[i]);
     row.classList.toggle("synced", value === "ready" || value === "synced");
     row.append(info);
@@ -925,7 +949,7 @@ for (const choice of ["accept", "reject"])
 
 $("adDelay").onclick = () => {
   yt.resetCheck();
-  reportDelay(myDelay() === "ad" ? "aligning" : "ad");
+  reportDelay(leftBehind() ? "catchup" : myDelay() === "ad" ? "aligning" : "ad");
 };
 $("resync").onclick = () => {
   if (myDelay() === "error") {

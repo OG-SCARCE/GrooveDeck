@@ -1090,3 +1090,18 @@ button:disabled {
   #countdown { left: 50%; top: 208px; width: 152px; padding: 18px 0; }
   #seconds { font-size: 60px; }
 }
+.continueWithout {
+  margin-top: 8px;
+  min-height: 32px;
+  height: auto;
+  max-width: 100%;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: var(--ink);
+  color: var(--bg);
+}
+#people li > div { min-width: 0; }
+#holdBanner:has(.continueWithout) { max-height: 22vh; }
