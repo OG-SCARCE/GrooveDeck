@@ -41,6 +41,7 @@ export function remember(s) {
     key,
     JSON.stringify({
       code: s.code,
+      name: s.name,
       revision: s.revision,
       host: s.isHost,
       resumeKey: s.resumeKey,

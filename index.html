@@ -5,7 +5,7 @@
     content="width=device-width,initial-scale=1"
   />
   <title>GrooveDeck™ — Listening Rooms</title>
-  <link rel="stylesheet" href="./style.css?v=8" />
+  <link rel="stylesheet" href="./style.css?v=9" />
   <div id="boot" role="status" aria-live="polite">
     <div class="bootWrap">
       <div class="bootDisc" aria-hidden="true"></div>
@@ -37,7 +37,7 @@
     </nav>
     <nav id="room" hidden>
       <button id="invite"></button><span id="hostBadge" hidden>Host</span
-      ><span id="members"></span><button id="leave">Leave</button>
+      ><button id="members" aria-haspopup="dialog" title="Show listeners"></button><button id="leave">Leave</button>
     </nav>
     <div class="views">
       <button id="wave" class="on"><i data-icon="wave"></i>Wave</button
@@ -99,17 +99,26 @@
     <button id="close" aria-label="Close">✕</button>
     <h2 id="heading"></h2>
     <form id="form">
-      <label
+      <label>Your name
+        <input id="displayName" required maxlength="24" autocomplete="nickname"
+          placeholder="Name shown in the room" />
+      </label>
+      <label id="codeField"
         >Room code or invite link<input
           id="code"
           required
           autocomplete="off"
           placeholder="Enter room code" /></label
-      ><button class="primary">Join room</button>
+      ><button id="enterRoom" class="primary">Join room</button>
     </form>
     <div id="queue"></div>
     <button id="upload" class="primary">+ Add song</button>
     <p id="error"></p>
+  </dialog>
+  <dialog id="listeners" aria-labelledby="listenerTitle">
+    <button id="closeListeners" aria-label="Close">✕</button>
+    <h2 id="listenerTitle">Listening now</h2>
+    <ul id="people" aria-live="polite"></ul>
   </dialog>
   <dialog id="library">
     <button id="dismiss" aria-label="Close">✕</button>
@@ -150,5 +159,5 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=8"></script>
+  <script type="module" src="./main.js?v=9"></script>
 </html>

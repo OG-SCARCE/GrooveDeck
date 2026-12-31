@@ -1,4 +1,5 @@
-import { cacheAudio } from "./resume.js?v=8";
+import { cacheAudio } from "./resume.js?v=9";
+import { cleanName } from "./names.js";
 import { videoTrack, insertion } from "./videos.js?v=5";
 import { catalog } from "./catalog.js";
 
@@ -9,7 +10,8 @@ export function createRooms(notice) {
     clients = new Set(),
     tracks = [],
     files = [];
-  let peer,
+  let myName,
+    peer,
     host,
     room,
     timer,
@@ -86,6 +88,8 @@ export function createRooms(notice) {
     handlers.state({
       ...s,
       isHost: !host,
+      name: myName,
+      selfIndex: host ? s.rank + 1 : 0,
       code: room.code,
       tracks: [...tracks],
     });
@@ -166,6 +170,7 @@ export function createRooms(notice) {
     room.total = tracks.length;
     room.count = clients.size + 1;
     const members = [...clients].sort((a, b) => a.joined - b.joined);
+    room.names = [myName, ...members.map((c) => c.displayName)];
     room.order = members.map((c) => c.peer);
     for (const [rank, c] of members.entries())
       send(c, { state: { ...room, rank } });
@@ -319,6 +324,7 @@ export function createRooms(notice) {
       const rank = roster.indexOf(c.peer);
       if (rank === -1) roster.push(c.peer);
       c.joined = roster.indexOf(c.peer);
+      c.displayName = cleanName(c.metadata?.name) || "Listener";
       clients.add(c);
       if (c.metadata?.revision && c.metadata.revision !== room.revision) {
         send(c, { refresh: true });
@@ -346,6 +352,7 @@ export function createRooms(notice) {
   function enter(data, cb) {
     if (joining) return cb(null, "Already connecting…");
     clear();
+    myName = cleanName(data.name) || "Listener";
     const code =
       data.create && !data.restore
         ? crypto.randomUUID().slice(0, 8).toUpperCase()
@@ -554,7 +561,7 @@ export function createRooms(notice) {
     const c = (host = p.connect(id, {
       reliable: true,
       serialization: "json",
-      metadata: handoff ? { revision: activeState.revision } : {},
+      metadata: { name: myName, revision: handoff ? activeState.revision : undefined },
     }));
     if (previous && previous !== c) previous.close();
     if (handoff) scheduleProbe(8500);

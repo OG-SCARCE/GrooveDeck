@@ -1,11 +1,12 @@
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=8";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=9";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=5";
 import { youtube, readPlaylist } from "./player.js?v=5";
+import { cleanName } from "./names.js";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=8")).createRooms(notice),
+    : (await import("./rooms.js?v=9")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -192,7 +193,7 @@ function recover(code, saved) {
     .timeout(6500)
     .emit(
       "enter",
-      { code, create: !!restore, restore, resumeKey: saved?.resumeKey },
+      { code, name: saved?.name || state.name, create: !!restore, restore, resumeKey: saved?.resumeKey },
       (err, msg) => {
         if (id !== attemptId) return;
         if (msg === "Host already active" && saved?.host && attempt >= 1) {
@@ -246,13 +247,13 @@ socket.on("state", (s) => {
   }
   apply(s);
 });
-function enter(code, create = false) {
+function enter(code, create, name) {
   if (!socket.connected) {
     return notice("Waiting for connection");
   }
   socket
     .timeout(5000)
-    .emit("enter", { code, create, index: state.index }, (err, msg) => {
+    .emit("enter", { code, create, name, index: state.index }, (err, msg) => {
       if (err || msg) {
         if (modal.open) $("error").textContent = msg || "Connection timed out";
         else notice(msg || "Connection timed out");
@@ -311,7 +312,8 @@ function apply(s) {
     $("invite").insertAdjacentHTML("beforeend", icon("copy"));
     $("members").textContent = s.count + " listening";
     $("hostBadge").hidden = !s.isHost;
-  }
+    if ($("listeners").open) renderListeners();
+  } else $("listeners").close();
   const t = track();
   if (loaded !== t.src) {
     loaded = t.src;
@@ -535,22 +537,59 @@ window.onkeydown = (e) => {
   }
 };
 window.onresize = () => render();
-function open(join) {
-  $("heading").textContent = join ? "Join room" : "Playlist";
+function renderListeners() {
+  const names = Array.isArray(state.names) ? state.names : [];
+  const rows = Array.from({ length: state.count }, (_, i) => {
+    const row = document.createElement("li");
+    const name = document.createElement("bdi");
+    name.textContent = cleanName(names[i]) || "Listener";
+    row.append(name);
+    if (i === state.selfIndex) {
+      const you = document.createElement("small");
+      you.textContent = "You";
+      row.append(you);
+    }
+    if (i === 0) {
+      const badge = document.createElement("span");
+      badge.textContent = "Host";
+      row.append(badge);
+    }
+    return row;
+  });
+  $("people").replaceChildren(...rows);
+}
+$("members").onclick = () => {
+  renderListeners();
+  $("listeners").showModal();
+};
+$("closeListeners").onclick = () => $("listeners").close();
+function open(join, create = false) {
+  const title = create ? "Create room" : "Join room";
+  $("heading").textContent = join ? title : "Playlist";
+  $("enterRoom").textContent = title;
+  $("codeField").hidden = $("code").disabled = create;
   $("form").hidden = !join;
   $("queue").hidden = $("upload").hidden = join;
   $("error").textContent = "";
   modal.showModal();
-  if (join) $("code").focus();
+  if (join) $("displayName").focus();
 }
 $("close").onclick = () => modal.close();
 $("join").onclick = () => open(true);
 $("playlist").onclick = () => open(false);
 $("form").onsubmit = (e) => {
   e.preventDefault();
-  enter($("code").value.trim().split("room=").pop().toUpperCase());
+  const name = cleanName($("displayName").value);
+  if (!name) {
+    $("error").textContent = "Enter your name.";
+    $("displayName").focus();
+    return;
+  }
+  const create = $("code").disabled;
+  const code = create ? null : $("code").value.trim().split("room=").pop().toUpperCase();
+  enter(code, create, name);
 };
-$("create").onclick = () => enter(null, true);
+$("create").onclick = () => open(true, true);
 $("leave").onclick = leave;
 $("invite").onclick = async () => {
   try {
