@@ -1,4 +1,4 @@
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=9";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=10";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=5";
 import { youtube, readPlaylist } from "./player.js?v=5";
 import { cleanName } from "./names.js";
@@ -6,7 +6,7 @@ import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=9")).createRooms(notice),
+    : (await import("./rooms.js?v=10")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -445,12 +445,22 @@ function render(rebuild = false) {
     const song = document.createElement("button");
     song.className = "song" + (!a ? " on" : "");
     song.innerHTML =
-      '<i class="art"></i><span></span><small>' +
+      '<i class="art"></i><span><span></span></span><small>' +
       (t.video ? "YouTube" : time(t.duration)) +
       "</small>";
     song.style.setProperty("--art", art);
     cover(song.children[0], t);
-    song.children[1].textContent = pad(i + 1) + "  " + t.title;
+    const details = song.children[1];
+    const titleLine = details.firstElementChild;
+    titleLine.textContent = pad(i + 1) + "  " + t.title;
+    if (state.code) {
+      const credit = document.createElement("span");
+      credit.className = "credit";
+      const name = cleanName(t.addedBy);
+      credit.textContent = name ? "Added by " + name : "Added by unknown";
+      credit.title = credit.textContent;
+      details.append(credit);
+    }
     if (state.code)
       song.children[2].textContent =
         i === state.index
@@ -463,7 +473,7 @@ function render(rebuild = false) {
     if (t.video && t.title.startsWith("YouTube ·"))
       lookup(t.video).then((title) => {
         if (title && song.isConnected) {
-          song.children[1].textContent = pad(i + 1) + "  " + title;
+          titleLine.textContent = pad(i + 1) + "  " + title;
           el.ariaLabel = title;
           if (track().src === t.src)
             $("title").title = $("title").textContent = title;

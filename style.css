@@ -447,6 +447,18 @@ h2 {
   border-radius: 4px;
   flex: none;
 }
+.song > span {
+  min-width: 0;
+  text-align: left;
+}
+.song span span {
+  display: block;
+}
+.song .credit {
+  color: var(--dim);
+  font-size: 12px;
+  margin-top: 4px;
+}
 .song small {
   margin-left: auto;
   color: var(--dim);

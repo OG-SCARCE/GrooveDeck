@@ -26,13 +26,14 @@ export function remember(s) {
   if (!s.code) return;
   const queue = s.isHost
     ? s.tracks.map(
-        ({ video, title, artist, duration, art, request, cacheId }) => ({
+        ({ video, title, artist, duration, art, request, addedBy, cacheId }) => ({
           video,
           title,
           artist,
           duration,
           art,
           request,
+          addedBy,
           cacheId,
         }),
       )

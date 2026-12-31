@@ -1,4 +1,4 @@
-import { cacheAudio } from "./resume.js?v=9";
+import { cacheAudio } from "./resume.js?v=10";
 import { cleanName } from "./names.js";
 import { videoTrack, insertion } from "./videos.js?v=5";
 import { catalog } from "./catalog.js";
@@ -112,6 +112,7 @@ export function createRooms(notice) {
         start: true,
         slot: m.slot,
         request: file.request,
+        addedBy: file.addedBy,
         size: data.length,
         name: file.name,
         type: file.type,
@@ -140,6 +141,7 @@ export function createRooms(notice) {
           name: m.name,
           slot: m.slot,
           request: m.request,
+          addedBy: m.addedBy,
           type: m.type,
           offset: 0,
           data: new Uint8Array(m.size),
@@ -157,6 +159,7 @@ export function createRooms(notice) {
         return {
           slot: f.slot,
           request: f.request,
+          addedBy: f.addedBy,
           name: f.name,
           type: f.type,
           data: f.data.buffer,
@@ -224,20 +227,21 @@ export function createRooms(notice) {
         send(c, t.video ? { video: t, slot: pos } : { file: entry, slot: pos });
     } else if (latest) deliver(latest);
   }
-  function addVideo(item, slot) {
+  function addVideo(item, slot, sender = myName) {
     const session = peer;
     serial = serial.then(() => {
       if (peer !== session || !peer) return;
       for (const data of Array.isArray(item) ? item : [item]) {
         const t = videoTrack(data, tracks.length);
         if (!t) break;
+        t.addedBy = host ? cleanName(data.addedBy) : sender;
         t.request = host ? !!data.request : !Array.isArray(item);
         place(t, t, slot);
       }
       if (!host) broadcast();
     });
   }
-  function add(file) {
+  function add(file, sender = myName) {
     const session = peer;
     const work = serial.then(async () => {
       if (!session || session !== peer) return;
@@ -296,10 +300,12 @@ export function createRooms(notice) {
         }
       }
       bytes += file.data.byteLength;
+      const addedBy = host ? cleanName(file.addedBy) : sender;
       const request = host ? !!file.request : true;
       place(
         {
           request,
+          addedBy,
           cacheId,
           src,
           title: file.name.slice(0, 90),
@@ -307,7 +313,7 @@ export function createRooms(notice) {
           art: tracks.length % 9,
           duration,
         },
-        { ...file, request },
+        { ...file, request, addedBy },
         file.slot,
       );
       if (!host) broadcast();
@@ -339,9 +345,9 @@ export function createRooms(notice) {
       if (!clients.has(c) || !m) return;
       if (m.control) control(m.control);
       if (m.clock) send(c, { now: Date.now() });
-      if (m.video && !Array.isArray(m.video)) addVideo(m.video);
+      if (m.video && !Array.isArray(m.video)) addVideo(m.video, undefined, c.displayName);
       const file = receive(c, m);
-      if (file) add(file).catch(() => send(c, { invalid: true }));
+      if (file) add(file, c.displayName).catch(() => send(c, { invalid: true }));
     });
     const drop = () => {
       if (clients.delete(c)) broadcast();
@@ -414,6 +420,7 @@ export function createRooms(notice) {
               const t = videoTrack(entry, tracks.length);
               if (!t) continue;
               t.request = entry.request;
+              t.addedBy = cleanName(entry.addedBy);
               tracks.push(t);
               files.push(t);
             } else if (entry.file) {
@@ -423,7 +430,7 @@ export function createRooms(notice) {
               );
               bytes += file.data.byteLength;
               tracks.push(t);
-              files.push({ ...file, request: t.request });
+              files.push({ ...file, request: t.request, addedBy: t.addedBy });
             }
           }
         }
