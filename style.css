@@ -452,11 +452,18 @@ h2 {
   padding: 6px;
   gap: 12px;
 }
-.song i {
+.song .partyDisc {
   width: 42px;
   height: 42px;
-  border-radius: 4px;
-  flex: none;
+}
+.discCover {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #queue .song.on .discCover { animation: spinVinyl 6s linear infinite paused; }
+  #queue.rolling .song.on .discCover { animation-play-state: running; }
 }
 .song > span {
   min-width: 0;

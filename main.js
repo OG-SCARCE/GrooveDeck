@@ -4,7 +4,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=26";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=23";
+import { youtube, readPlaylist } from "./player.js?v=28";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -515,7 +515,7 @@ function cover(el, t) {
     "url(" + thumbnail(t.video) + ")";
   // YouTube pads 16:9 artwork inside a 4:3 hqdefault image. Crop the
   // padding at both edges of the disc without stretching the artwork.
-  el.style.backgroundSize = el.classList.contains("disc")
+  el.style.backgroundSize = el.classList.contains("disc") || el.classList.contains("discCover")
     ? "auto 135%"
     : "cover";
   el.style.backgroundPosition = "center";
@@ -610,11 +610,11 @@ function render(rebuild = false) {
     const song = document.createElement("button");
     song.className = "song" + (!a ? " on" : "");
     song.innerHTML =
-      '<i class="art"></i><span><span></span></span><small>' +
+      '<i class="partyDisc" aria-hidden="true"><span class="art discCover"></span></i><span><span></span></span><small>' +
       (t.video ? "YouTube" : time(t.duration)) +
       "</small>";
     song.style.setProperty("--art", art);
-    cover(song.children[0], t);
+    cover(song.firstElementChild.firstElementChild, t);
     const details = song.children[1];
     const titleLine = details.firstElementChild;
     titleLine.textContent = pad(i + 1) + "  " + t.title;
@@ -739,6 +739,10 @@ function animateBeat() {
   lastDraw = now;
   const moving = !reduced.matches && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !leftBehind() && (track().video || (!audio.paused && audio.readyState >= 3));
+  if (modal.open && !$("queue").hidden) {
+    const spinning = !!moving && (!track().video || yt.isPlaying());
+    $("queue").classList.toggle("rolling", spinning);
+  }
   if (!$("videoDock").hidden && !yt.detached()) {
     const motor = !!moving;
     const panel = $("videoDock");

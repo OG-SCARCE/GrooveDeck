@@ -272,7 +272,10 @@ export function youtube({
     if (!waiting() && position() < player.getDuration()) player.seekTo(position(), true);
     sync();
   }
-  return { sync, select, resync, check, resetCheck, popOut, setVolume, volume, detached: () => !!external };
+  function isPlaying() {
+    return ready && !failed && player?.getPlayerState() === 1;
+  }
+  return { sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.
