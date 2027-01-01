@@ -40,7 +40,17 @@ export function youtube({
   layout = () => {},
 }) {
   const screen = document.getElementById("screen");
-  let external, pending, openingTimer, selected;
+  let external, pending, openingTimer, selected, localVolume;
+  function setVolume(value) {
+    localVolume = Math.max(0, Math.min(100, value));
+    if (!ready || failed) return;
+    if (localVolume && player.isMuted?.()) player.unMute?.();
+    player.setVolume?.(localVolume);
+  }
+  function volume() {
+    if (!ready || failed) return localVolume ?? 100;
+    return player.isMuted?.() ? 0 : player.getVolume?.() ?? localVolume ?? 100;
+  }
   function closeWindow() {
     clearTimeout(openingTimer);
     const target = external || pending;
@@ -212,6 +222,7 @@ export function youtube({
           onReady: () => {
             if (token !== version) return;
             ready = true;
+            if (localVolume !== undefined) setVolume(localVolume);
             sync();
           },
           onAutoplayBlocked: () => {
@@ -261,7 +272,7 @@ export function youtube({
     if (!waiting() && position() < player.getDuration()) player.seekTo(position(), true);
     sync();
   }
-  return { sync, select, resync, check, resetCheck, popOut, detached: () => !!external };
+  return { sync, select, resync, check, resetCheck, popOut, setVolume, volume, detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.

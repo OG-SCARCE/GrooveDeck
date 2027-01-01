@@ -624,7 +624,7 @@ h2 {
   background: #000;
 }
 body:has(#videoDock:not([hidden], .detached)) {
-  min-height: 660px;
+  min-height: 760px;
 }
 body:has(#videoDock:not([hidden], .detached)) #unlock {
   top: auto;
@@ -1010,11 +1010,11 @@ button:disabled {
 #lines p { color: var(--dim); }
 #lines .current { color: var(--accent); font-weight: bold; }
 @media (min-width:721px) {
-  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-columns: minmax(0, 1fr) 240px; }
+  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-columns: minmax(0, 1fr) clamp(298px, 29vw, 384px); }
 }
 @media (max-width:720px) {
-  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-rows: 1fr 278px; }
-  #videoDock { width: min(92vw, 260px); justify-self: center; }
+  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-rows: 1fr 424px; }
+  #videoDock { width: min(92vw, 372px); justify-self: center; }
   #screen #frame { width: 100%; height: 200px; }
   #lyricsBtn { font-size: 11px; padding: 0 6px; height: 26px; }
 }
@@ -1118,7 +1118,7 @@ button:disabled {
 @media (max-width:720px) {
   #videoDock.detached { top: 0; }
   #videoDock.detached #syncTools { flex-wrap: nowrap; }
-  body:has(#videoDock:not([hidden], .detached)) { min-height: 900px; }
+  body:has(#videoDock:not([hidden], .detached)) { min-height: 1030px; }
 }
 
 /* Keep the artwork behind the existing controls and out of the layout. */
@@ -1214,7 +1214,7 @@ body {
   isolation: isolate;
   box-shadow: 0 12px 42px var(--tint);
 }
-#screen::before {
+.cassette::before {
   content: "";
   position: absolute;
   inset: -16px;
@@ -1231,7 +1231,7 @@ body {
   justify-content: center;
   min-width: 0;
 }
-#videoDock:not(.detached) #screen { flex: 0 0 100%; margin-bottom: 4px; }
+
 #videoDock:not(.detached) #syncTools { display: contents; }
 #videoDock:not(.detached) #adDelay { order: 2; }
 #videoDock:not(.detached) #resync { order: 1; }
@@ -1292,4 +1292,175 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   #title, #artist { overflow-x: auto; scrollbar-width: none; }
+}
+
+/* GD–01: all hardware sits outside the unobstructed YouTube viewport. */
+.detached .cassette { display: none; }
+#videoDock:not(.detached) { isolation: isolate; }
+.cassette {
+  --led: color-mix(in srgb, var(--accent) 78%, #ffdcb2);
+  flex: 0 0 100%;
+  min-width: 0;
+  position: relative;
+  margin: 0 0 10px;
+  padding: 0 15px 14px;
+  color: #e3e1d9;
+  border-radius: 17px;
+  border: 1px solid #111214;
+  background:
+    repeating-linear-gradient(0deg,#ffffff04 0 1px,#0001 1px 2px),
+    linear-gradient(125deg,#494b4f,#252629 37%,#303135 65%,#191a1c);
+  box-shadow: inset 0 1px 1px #ffffff90, inset 2px 0 3px #ffffff24,
+    inset -2px 0 3px #000b, inset 0 -2px 1px #0a0b0c, 0 4px #17181a,
+    0 6px #080808, 0 16px 24px #0007, 0 0 45px var(--tint);
+}
+.cassette::after {
+  content: "";
+  position: absolute;
+  inset: 12px 9px;
+  pointer-events: none;
+  --screw: radial-gradient(circle,transparent 0 38%,#777 42%,#080808 54%,transparent 68%);
+  --slot: linear-gradient(135deg,#424246 42%,#111 44% 56%,#505155 59%);
+  background:
+    var(--screw) top left, var(--slot) top left,
+    var(--screw) top right, var(--slot) top right;
+  background-size: 8px 8px;
+  background-repeat: no-repeat;
+}
+.tapeBrand, .tapePanel, .transport, .tapeKeys, #volumeDial, .tapeScale, .tapeLane {
+  display:flex;
+  align-items:center;
+}
+.tapeBrand { margin:0 11px; height:33px; gap:10px; font: bold 10px monospace; letter-spacing:1px; }
+.tapeBrand b { font: italic 900 15px Arial; letter-spacing:-.85px; }
+.tapeStripes {
+  flex: 1;
+  height: 7px;
+  background: linear-gradient(90deg,var(--led),#ffffff25);
+  mask-image: repeating-linear-gradient(black 0 1px,transparent 1px 3px);
+}
+.cassette #screen {
+  background:#090909;
+  box-shadow: 0 0 0 3px #0a0b0c, 0 1px 1px 4px #ffffff30, 0 -1px 1px 4px #0009;
+}
+.cassette #screen #frame { width:100%; height:200px; max-height:none; }
+.tapePanel {
+  gap: 13px;
+  margin: 14px 0 10px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: linear-gradient(165deg,#242628,#101113);
+  box-shadow: inset 0 2px 4px #000, 0 1px 1px #fff4;
+}
+.tapeWindow {
+  width: 53%;
+  height: 44px;
+  border-radius: 6px;
+  background: linear-gradient(120deg,#ffffff12,transparent 50%),#0a0909;
+  border: 1px solid #454548;
+  box-shadow: inset 0 3px 6px #000;
+  display:flex;
+  justify-content: space-between;
+  align-items:center;
+  padding: 0 9px;
+  position:relative;
+  overflow:hidden;
+}
+.tapeWindow::before {
+  content:"";
+  position:absolute;
+  inset: 31% 27%;
+  background: repeating-linear-gradient(90deg,#cac6b7 0 1px,transparent 1px 6px) center/100% 5px no-repeat,
+    linear-gradient(180deg,#514139,#2c221e);
+  border:1px solid #090909;
+}
+.tapeWindow::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(115deg,transparent 25%,#fff1 26% 32%,transparent 33% 38%,#fff1 39% 42%,transparent 43%);
+}
+.spool {
+  width: 28px;
+  aspect-ratio:1;
+  border-radius:50%;
+  background: radial-gradient(circle,#171719 20%,transparent 22% 57%,#bbbcb5 59% 67%,#232325 69%),
+    repeating-conic-gradient(#dad8ce 0 17deg,#262528 18deg 60deg);
+  box-shadow: 0 0 0 3px #161618, 0 0 0 5px #463630, 0 0 0 7px #241d1b;
+  animation: tapeSpin 3.2s linear infinite paused;
+}
+.spool + .spool { animation-duration: 2.6s; }
+.rolling .spool { animation-play-state:running; }
+@keyframes tapeSpin { to { transform:rotate(360deg); } }
+.tapeMeters { flex:1; font: bold 9px monospace; color:#bcbcb7; }
+.tapeScale { justify-content:space-between; letter-spacing:1.3px; margin-bottom:4px; }
+.tapeLane { gap:5px; }
+.tapeLane span {
+  flex:1;
+  height:6px;
+  background: linear-gradient(to right, var(--led) 0 66%, #fbbe52 70% 85%,#ff5943 88%);
+  clip-path:inset(0 var(--cut,100%) 0 0);
+  mask-image: repeating-linear-gradient(90deg,black 0 5px,transparent 5px 7px);
+  transition:clip-path .1s linear;
+}
+.transport { gap:14px; justify-content:space-between; }
+.tapeKeys { flex:1; gap:3px; padding:3px 3px 5px; background:#0b0b0c; border-radius:7px; box-shadow:0 1px 1px #fff4; }
+#videoDock .tapeKeys button {
+  flex:1;
+  padding:0;
+  height:33px;
+  border-radius:4px;
+  border:0;
+  color:#eeeee9;
+  background:linear-gradient(#525357,#333438 50%,#28292b);
+  box-shadow:inset 0 1px 1px #fff6,0 3px #171719;
+  translate:none;
+}
+#videoDock .tapeKeys #tapePlay {
+  color:#191817;
+  background:linear-gradient(#ffffff35,#0002),var(--led);
+}
+#videoDock .tapeKeys button:hover { filter:brightness(1.18); }
+#videoDock .tapeKeys button:active { transform:translateY(2px); scale:1; }
+#volumeDial { gap:9px; position:relative; font: bold 10px monospace; color:#c3c3c1; }
+.dialFace {
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  background:radial-gradient(circle,#26272b 0 47%,#505155 51%,#111 60%,transparent 62%),
+    repeating-conic-gradient(#aaa 0 2deg,#1d1d1d 3deg 10deg);
+  box-shadow: 0 0 0 2px #101010,0 3px 6px #000c;
+  transform:rotate(var(--rotation,135deg));
+}
+.dialFace::before {
+  content:""; position:absolute; top:5px; left:19px;
+  height:9px; width:2px; background:var(--led); box-shadow:0 0 3px var(--led);
+}
+#tapeVolume { position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:ew-resize; }
+#volumeDial:focus-within .dialFace { outline:2px solid var(--led); outline-offset:3px; }
+@media (max-width: 370px) {
+  .cassette { padding-inline:10px; }
+  .transport, .tapePanel { gap:8px; }
+  #volumeDial { gap:6px; }
+  #videoDock:not(.detached) #syncTools button, #videoDock:not(.detached) #popVideo { padding-inline:6px; font-size:11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spool { animation:none; }
+  .tapeLane span { transition:none; }
+}
+@media (max-width: 370px) {
+  header { gap:4px; padding-inline:3vw; }
+  header strong { font-size:18px; margin:0; }
+  header strong svg { width:28px; }
+  header .views button { padding-inline:6px; font-size:12px; }
+  #theme { width:32px; height:32px; }
+  footer { padding-inline:3vw; gap:5px; }
+  .actions button { padding-inline:7px; }
+  .meta div { gap:4px; font-size:10px; }
+  #lyricsBtn { padding-inline:5px; }
+}
+@media (min-width:721px) and (max-width:1100px) {
+  #videoDock:not(.detached) #syncTools button, #videoDock:not(.detached) #popVideo {
+    padding-inline:7px;
+  }
 }

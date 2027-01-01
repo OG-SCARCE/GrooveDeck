@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=22" />
+  <link rel="stylesheet" href="./style.css?v=23" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -77,7 +77,33 @@
     </section>
     <main id="stage" aria-label="Disc collection"></main>
     <aside id="videoDock" hidden>
-      <section id="screen" hidden></section>
+      <div class="cassette" role="group" aria-label="GrooveDeck cassette player">
+        <div class="tapeBrand" aria-hidden="true">
+          <b>GrooveDeck</b><span class="tapeStripes"></span><span>GD–01</span>
+        </div>
+        <section id="screen" hidden></section>
+        <div class="tapePanel" aria-hidden="true">
+          <div class="tapeWindow">
+            <span class="spool"></span><span class="spool"></span>
+          </div>
+          <div class="tapeMeters">
+            <div class="tapeScale"><span>STEREO</span><span>VU</span></div>
+            <div class="tapeLane">L<span id="meterL"></span></div>
+            <div class="tapeLane">R<span id="meterR"></span></div>
+          </div>
+        </div>
+        <div class="transport">
+          <div class="tapeKeys">
+            <button id="tapePrev" aria-label="Previous track" title="Previous track"><i data-icon="back"></i></button>
+            <button id="tapePlay" aria-label="Play"></button>
+            <button id="tapeNext" aria-label="Next track" title="Next track"><i data-icon="forward"></i></button>
+          </div>
+          <label id="volumeDial" title="Volume">
+            <span>VOL</span><span class="dialFace"></span>
+            <input type="range" id="tapeVolume" min="0" max="100" value="100" aria-label="My volume">
+          </label>
+        </div>
+      </div>
       <button id="popVideo" title="Move YouTube to a separate window">Pop out ↗</button>
       <div id="syncTools" hidden>
         <button id="adDelay">Ad playing</button>
@@ -211,6 +237,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=22"></script>
+  <script type="module" src="./main.js?v=23"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=21";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=17";
+import { youtube, readPlaylist } from "./player.js?v=23";
 import { cleanName } from "./names.js";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -107,9 +107,11 @@ function reportDelay(reason) {
 function videoLayout() {
   const dock = $("videoDock");
   const detached = yt.detached();
-  const hidden = !track().video || !state.playing;
+  const hidden = !track().video;
   const changed = dock.hidden !== hidden || dock.classList.contains("detached") !== detached;
   dock.hidden = hidden;
+  $("tapePlay").innerHTML = icon(state.playing ? "pause" : "play");
+  $("tapePlay").ariaLabel = $("tapePlay").title = state.playing ? "Pause" : "Play";
   dock.classList.toggle("detached", detached);
   $("popVideo").textContent = detached ? "Dock video ↙" : "Pop out ↗";
   $("popVideo").title = detached ? "Return video to GrooveDeck" : "Move YouTube to a separate window";
@@ -413,7 +415,7 @@ function apply(s) {
     lastColor = "";
     loaded = sourceKey;
     ambient(t);
-    $("screen").style.setProperty("--cover", t.video ? "url(" + thumbnail(t.video) + ")" : "none");
+    $("videoDock").style.setProperty("--cover", t.video ? "url(" + thumbnail(t.video) + ")" : "none");
     audio.pause();
     $("unlock").hidden = true;
     videoLength = 0;
@@ -736,6 +738,19 @@ function animateBeat() {
   lastDraw = now;
   const moving = !reduced.matches && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !leftBehind() && (track().video || (!audio.paused && audio.readyState >= 3));
+  if (!$("videoDock").hidden && !yt.detached()) {
+    const motor = !!moving;
+    const panel = $("videoDock");
+    if (panel.classList.contains("rolling") !== motor) panel.classList.toggle("rolling", motor);
+    const phase = beatAt(activeTempo, position());
+    // Decorative stereo meters follow the shared rhythm, not the audio signal.
+    for (const [id, shift] of [["meterL",0],["meterR",.12]]) {
+      const level = motor ? .28 + .42 * Math.exp(-4*((phase+shift)%1)) +
+        .24 * Math.abs(Math.sin(phase*2.6+shift*9)) : 0;
+      const cutoff = Math.round((1-level)*100) + "%";
+      if ($(id).style.getPropertyValue("--cut") !== cutoff) $(id).style.setProperty("--cut",cutoff);
+    }
+  }
   const color = getComputedStyle(document.body).getPropertyValue("--accent").trim();
   if (!moving && energy < .01 && color === lastColor) return;
   lastColor = color;
@@ -1128,6 +1143,23 @@ socket.on("poll", p => {
 for (const choice of ["accept", "reject"])
   $(choice).onclick = () => socket.emit("vote", { id: currentPoll, accept: choice === "accept" });
 
+$("tapePrev").onclick = () => step(-1);
+$("tapePlay").onclick = toggle;
+$("tapeNext").onclick = () => step(1);
+function displayVolume(value) {
+  $("tapeVolume").value = value;
+  $("volumeDial").title = "My volume · " + value + "%";
+  $("volumeDial").style.setProperty("--rotation", (value * 2.7 - 135) + "deg");
+}
+$("tapeVolume").oninput = e => {
+  const value = e.target.valueAsNumber;
+  yt.setVolume(value);
+  displayVolume(value);
+};
+setInterval(() => {
+  if (!$("videoDock").hidden && !yt.detached() && !$("tapeVolume").matches(":active"))
+    displayVolume(yt.volume());
+}, 500);
 $("popVideo").onclick = () => yt.popOut();
 $("adDelay").onclick = () => {
   yt.resetCheck();
