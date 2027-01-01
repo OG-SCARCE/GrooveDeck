@@ -42,9 +42,11 @@ export function youtube({
   duration,
   metadata,
   layout = () => {},
+  miniState,
+  miniAction,
 }) {
   const screen = document.getElementById("screen");
-  let external, pending, openingTimer, selected, localVolume;
+  let external, companion, pending, openingTimer, selected, localVolume;
   let automatic = false, popupBlocked = false;
   function setVolume(value) {
     localVolume = Math.max(0, Math.min(100, value));
@@ -58,13 +60,13 @@ export function youtube({
   }
   function closeWindow() {
     clearTimeout(openingTimer);
-    const target = external || pending;
+    const target = external || companion || pending;
     automatic = false;
-    external = pending = null;
+    external = companion = pending = null;
     target?.close();
   }
   function dock() {
-    if (!external && !pending) return;
+    if (!external && !companion && !pending) return;
     const moved = !!external;
     closeWindow();
     if (moved) select(selected, true);
@@ -72,7 +74,7 @@ export function youtube({
   }
   function tabChanged(enabled) {
     if (document.hidden) {
-      if (enabled && !external && !pending && isPlaying() && playing() && !hold()) popOut(true);
+      if (enabled && !external && !companion && !pending && isPlaying() && playing() && !hold()) popOut(true);
     } else {
       if (automatic) dock();
       if (popupBlocked) notice("Auto pop-out blocked. Allow pop-ups for GrooveDeck or use Pop out.");
@@ -80,8 +82,8 @@ export function youtube({
     }
   }
   function popOut(auto = false) {
-    if (external || pending) return dock();
-    const view = window.open("./watch.html", "_blank",
+    if (external || companion || pending) return dock();
+    const view = window.open("./watch.html?v=36", "_blank",
       "popup=yes,width=400,height=240,resizable=yes");
     if (!view) {
       if (auto) { popupBlocked = true; return; }
@@ -96,11 +98,35 @@ export function youtube({
       }
     }, 8000);
   }
+  // The mini window is a remote. Moving the iframe itself between
+  // documents would discard its playback session and buffered data.
   async function connectWindow(event) {
-    if (!pending || event.source !== pending || event.origin !== location.origin ||
-        event.data !== "groovedeck-player-ready") return;
+    if (event.origin !== location.origin || !event.source) return;
+    const view = event.source;
+    if (view === pending && event.data === "groovedeck-player-ready") {
+      clearTimeout(openingTimer);
+      companion = pending;
+      pending = null;
+      view.addEventListener("pagehide", () => {
+        if (companion === view || external === view || pending === view) dock();
+      }, { once: true });
+      layout();
+      return;
+    }
+    if (view !== companion || !event.data) return;
+    const action = event.data.grooveAction;
+    if (action === "state") {
+      view.postMessage({ grooveState: miniState() }, location.origin);
+      return;
+    }
+    if (action === "dock") return dock();
+    if (action !== "video") {
+      if (["prev", "play", "next"].includes(action)) miniAction(action);
+      return;
+    }
+    pending = companion;
+    companion = null;
     // Keep the original player alive until the new window has its API.
-    const view = pending;
     try { await loadAPI(view); } catch {
       if (pending === view) { closeWindow(); notice("Player window unavailable."); }
       return;
@@ -109,9 +135,7 @@ export function youtube({
     clearTimeout(openingTimer);
     external = pending;
     pending = null;
-    external.addEventListener("pagehide", () => {
-      if (external === event.source) dock();
-    }, { once: true });
+    view.postMessage({ grooveVideo: true }, location.origin);
     select(selected, true);
     layout();
   }
@@ -363,7 +387,7 @@ export function youtube({
     return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
   }
   const playhead = () => isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
-  return { tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, detached: () => !!external };
+  return { tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.

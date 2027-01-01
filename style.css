@@ -1521,3 +1521,33 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 }
 #autoPop:hover {border-color:var(--led)}
 #autoPop[aria-pressed=true] {background:var(--led);color:#171717;border-color:transparent}
+
+/* Transport tools share two rows beneath the volume dial. */
+#videoDock:not(.detached) .miniControls {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#videoDock:not(.detached) .popTools {display:contents}
+#volumeDial {grid-column:1/-1}
+#videoDock:not(.detached) .miniControls #resync:has(+ [hidden]) {grid-column:1/-1}
+#videoDock:not(.detached) .miniControls button:is(#autoPop,#popVideo,#resync,#adDelay) {
+  display:grid;place-items:center;width:100%;height:29px;min-width:0;padding:0;border-radius:9px;
+  background:#ffffff0a;border:1px solid #ffffff24;color:#eee;
+}
+#videoDock.detached .miniControls button:is(#popVideo,#resync,#adDelay) {display:grid;place-items:center;width:36px;padding:0}
+#videoDock.detached #autoPop {display:none}
+#videoDock .miniControls button:is(#autoPop,#popVideo,#resync,#adDelay):hover {border-color:var(--led);background:#ffffff19}
+#videoDock .miniControls button svg {width:17px;height:17px}
+#videoDock:not(.detached) .miniControls #autoPop[aria-pressed=true],#videoDock:not(.detached) .miniControls button#adDelay {color:var(--led);background:color-mix(in srgb,var(--led) 9%,transparent)}
+#videoDock:not(.detached) .miniControls #adDelay.readyAction {color:#83e1ac;background:#65e49812}
+#autoPop[aria-pressed=true] circle {transform:translateX(9px)}
+#popVideo.returning .arrow {transform:rotate(180deg);transform-origin:15.5px 8.5px}
+#adDelay:not(.readyAction) .check,#adDelay.readyAction .hold {display:none}
+@media(prefers-reduced-motion:no-preference) {
+  #autoPop circle,#popVideo .arrow {transition:transform .32s cubic-bezier(.2,.9,.3,1.35)}
+  #popVideo:hover svg {animation:liftWindow .85s ease-in-out infinite alternate}
+  #resync:hover svg {animation:spinVinyl 1.5s linear infinite}
+  #adDelay .hold {animation:holdGlow 2.3s ease-in-out infinite}
+  #adDelay .check {stroke-dasharray:14;animation:drawCheck .42s ease-out}
+  #autoPop:hover svg {animation:holdGlow 1s ease-in-out infinite}
+}
+@keyframes liftWindow {to {transform:translate(1.5px,-1.5px)}}
+@keyframes holdGlow {50% {opacity:.48}}
+@keyframes drawCheck {from {stroke-dashoffset:14}}

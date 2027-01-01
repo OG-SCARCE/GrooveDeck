@@ -3,21 +3,86 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GrooveDeck — YouTube</title>
+  <title>GrooveDeck mini player</title>
   <style>
-    body { background:#070707; color:#fff; font:14px Arial,sans-serif; margin:0; }
-    main { display:grid; place-items:center; width:100vw; height:100dvh; }
-    iframe { width:100%; height:100%; min-width:200px; min-height:200px; border:0; }
+    * {box-sizing:border-box}
+    :root {--accent:#f8b15f;color-scheme:dark}
+    body {margin:0;background:#101012;color:#faf9f7;font:13px system-ui,sans-serif}
+    [hidden] {display:none!important}
+    #player,iframe {display:block;width:100%;height:100dvh;border:0}
+    #mini {height:100dvh;min-height:172px;display:grid;grid-template-rows:auto 1fr auto;gap:10px;padding:12px 16px 16px;
+      background:radial-gradient(ellipse at left, color-mix(in srgb,var(--accent) 17%,transparent),transparent 76%)}
+    header,footer,nav,article {display:flex;align-items:center;gap:10px}
+    header {font-size:14px;font-weight:700;letter-spacing:-.04em}
+    #status {margin-right:auto;font-size:11px;font-weight:500;letter-spacing:normal;color:var(--accent)}
+    button {display:grid;place-items:center;background:#ffffff0c;border:1px solid #ffffff21;color:inherit;width:31px;height:31px;border-radius:10px;cursor:pointer;transition:transform .2s,background .2s}
+    button:hover {background:#ffffff24;transform:translateY(-2px)}
+    button:active {transform:scale(.91)}
+    svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    article {gap:18px;min-height:0}
+    #art {position:relative;flex:none;width:min(42dvh,30vw);aspect-ratio:1;border-radius:50%;
+      background:var(--cover,none) center/auto 135%,repeating-radial-gradient(#222 0 1px,#151516 1px 3px);box-shadow:0 0 0 1px #fff7,0 0 0 4px #111,0 6px 16px #0007}
+    #art:after {content:"";position:absolute;inset:41%;border-radius:50%;background:#211e20;border:2px solid #dedad7;box-shadow:0 0 0 4px #1119}
+    section {min-width:0;flex:1}
+    h1,p {margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    h1 {font-size:clamp(16px,5vw,26px);font-weight:550;letter-spacing:-.04em}
+    p {color:#ccc;margin:3px 0 10px}
+    nav button {border:0;background:none;width:35px;height:35px;border-radius:50%}
+    nav svg {fill:currentColor;stroke-width:1}
+    #play {background:var(--accent);color:#141414}
+    footer {font:11px ui-monospace,monospace;color:#ccc}
+    .line {flex:1;height:3px;border-radius:5px;overflow:hidden;background:#fff2}
+    #bar {height:100%;background:var(--accent);transform-origin:left;transform:scaleX(0);transition:transform .3s linear}
   </style>
 </head>
 <body>
-  <main id="player">Connecting to GrooveDeck…</main>
+  <main id="mini">
+    <header>GrooveDeck<span id="status"></span>
+      <button id="video" title="Move YouTube video here (reloads playback)" aria-label="Move video here and reload playback"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3Z"/></svg></button>
+      <button id="dock" title="Dock player" aria-label="Dock player"><svg viewBox="0 0 24 24"><path d="M10 5H4v15h15v-6M21 3 10 14m0-7v7h7"/></svg></button>
+    </header>
+    <article>
+      <div id="art"></div>
+      <section>
+        <h1 id="song">Connecting…</h1><p id="artist"></p>
+        <nav>
+          <button id="prev" aria-label="Previous track" title="Previous track"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zM19 5v14L8 12z"/></svg></button>
+          <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="symbol" d="M6 4v16l14-8z"/></svg></button>
+          <button id="next" aria-label="Next track" title="Next track"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5v14l11-7z"/></svg></button>
+        </nav>
+      </section>
+    </article>
+    <footer><span id="elapsed">0:00</span><div class="line"><div id="bar"></div></div></footer>
+  </main>
+  <main id="player" hidden></main>
   <script>
+    const el = id => document.getElementById(id);
+    const send = grooveAction => window.opener?.postMessage({grooveAction},location.origin);
+    for (const id of ["prev","play","next","video","dock"]) el(id).onclick = () => send(id);
+    let timer;
+    window.addEventListener("message", e => {
+      if (e.source !== window.opener || e.origin !== location.origin) return;
+      if (e.data?.grooveVideo) {
+        clearInterval(timer);
+        el("mini").hidden = true;
+        el("player").hidden = false;
+        return;
+      }
+      const s = e.data?.grooveState;
+      if (!s) return;
+      document.documentElement.style.setProperty("--accent",s.accent);
+      el("song").title = el("song").textContent = s.title;
+      for (const key of ["artist","elapsed","status"]) el(key).textContent = s[key];
+      el("art").style.setProperty("--cover", 'url("' + s.cover + '")');
+      el("bar").style.transform = "scaleX(" + s.progress + ")";
+      el("play").ariaLabel = el("play").title = s.playing ? "Pause" : "Play";
+      el("symbol").setAttribute("d",s.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M6 4v16l14-8z");
+    });
     if (window.opener) {
       window.opener.postMessage("groovedeck-player-ready", location.origin);
-    } else {
-      document.getElementById("player").textContent = "Use Pop out in GrooveDeck to open this player.";
-    }
+      send("state");
+      timer = setInterval(() => send("state"), 450);
+    } else el("song").textContent = "Open from GrooveDeck";
   </script>
 </body>
 </html>

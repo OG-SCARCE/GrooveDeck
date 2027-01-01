@@ -5,7 +5,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=26";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=35";
+import { youtube, readPlaylist } from "./player.js?v=36";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -107,6 +107,11 @@ function reportDelay(reason) {
   if (state.code && state.playing && track().video && state.count > 1)
     socket.emit("readiness", { trackId: track().trackId, round: state.round, reason });
 }
+function toolLabel(id, label) {
+  const button = $(id);
+  button.title = label;
+  button.setAttribute("aria-label", label);
+}
 function videoLayout() {
   const dock = $("videoDock");
   const detached = yt.detached();
@@ -114,12 +119,23 @@ function videoLayout() {
   const changed = dock.hidden !== hidden || dock.classList.contains("detached") !== detached;
   dock.hidden = hidden;
   dock.classList.toggle("detached", detached);
-  $("popVideo").textContent = detached ? "Dock video ↙" : "Pop out ↗";
-  $("popVideo").title = detached ? "Return video to GrooveDeck" : "Move YouTube to a separate window";
+  $("popVideo").classList.toggle("returning", yt.popped());
+  toolLabel("popVideo", yt.popped() ? "Dock player" : "Pop out mini player");
   if (changed) requestAnimationFrame(() => render());
 }
 const yt = youtube({
   layout: videoLayout,
+  miniState: () => ({
+    cover: track().video ? thumbnail(track().video) : "",
+    title: $("title").title,
+    artist: $("artist").title,
+    playing: state.playing,
+    elapsed: time(yt.playhead() ?? position()),
+    progress: videoLength ? Math.min(1, (yt.playhead() ?? position()) / videoLength) : 0,
+    status: currentPoll ? "Vote in GrooveDeck" : state.held ? "Waiting for room" : "",
+    accent: getComputedStyle(document.body).getPropertyValue("--accent").trim(),
+  }),
+  miniAction: action => $(action).click(),
   authority: () => socket.peerRoom && state.isHost,
   reference: () => Math.max(0, position() + (socket.hostBias ?? 0)),
   calibrating: () => socket.calibrating,
@@ -410,9 +426,10 @@ function apply(s) {
 
   $("syncTools").hidden = !s.code || !t.video;
   $("adDelay").hidden = !s.playing || s.count < 2;
-  $("adDelay").textContent = myDelay() === "ad" ? "I’m ready" : "Ad playing";
+  $("adDelay").classList.toggle("readyAction", myDelay() === "ad");
+  toolLabel("adDelay", myDelay() === "ad" ? "I’m ready" : "Ad playing");
   $("resync").disabled = !!leftBehind() || (!!s.held && !myDelay());
-  $("resync").textContent = myDelay() === "error" ? "Retry player" : "Sync with room";
+  toolLabel("resync", myDelay() === "error" ? "Retry player" : "Sync with room");
   const banner = $("holdBanner");
   banner.hidden = !leftBehind() && (!s.held || !!s.resumeAt);
   const delayed = s.delays?.flatMap((reason, i) =>
@@ -1255,6 +1272,8 @@ $("adDelay").onclick = () => {
   reportDelay(leftBehind() ? "catchup" : myDelay() === "ad" ? "aligning" : "ad");
 };
 $("resync").onclick = () => {
+  if (!reduced.matches) $("resync").querySelector("svg").animate(
+    [{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}],{duration:650,easing:"ease-out"});
   if (myDelay() === "error") {
     reportDelay("aligning");
     yt.select(track().video, true);
