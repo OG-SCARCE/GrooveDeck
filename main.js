@@ -5,7 +5,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=41";
+import { youtube, readPlaylist } from "./player.js?v=43";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -135,17 +135,12 @@ function toolLabel(id, label) {
 }
 function videoLayout() {
   const dock = $("videoDock");
-  const detached = yt.detached();
   const hidden = !track().video;
-  const changed = dock.hidden !== hidden || dock.classList.contains("detached") !== detached;
+  const changed = dock.hidden !== hidden;
   dock.hidden = hidden;
-  dock.classList.toggle("detached", detached);
-  $("popVideo").classList.toggle("returning", yt.popped());
-  toolLabel("popVideo", yt.popped() ? "Dock player" : "Pop out mini player");
   if (changed) requestAnimationFrame(() => render());
 }
 const yt = youtube({
-  layout: videoLayout,
   playbackChanged: renderPlay,
   rejoining: () => rejoining,
   joined: () => {
@@ -153,19 +148,6 @@ const yt = youtube({
     renderPlay();
     reportDelay(state.held ? "aligning" : "syncing");
   },
-  miniState: () => ({
-    cover: track().video ? thumbnail(track().video) : "",
-    title: $("title").title,
-    artist: $("artist").title,
-    playing: playControl().action === "pause",
-    playLabel: $("play").title,
-    playDisabled: $("play").disabled,
-    elapsed: time(yt.playhead() ?? position()),
-    progress: videoLength ? Math.min(1, (yt.playhead() ?? position()) / videoLength) : 0,
-    status: currentPoll ? "Vote in GrooveDeck" : yt.isBlocked() ? "Autoplay blocked" : state.held ? "Waiting for room" : "",
-    accent: getComputedStyle(document.body).getPropertyValue("--accent").trim(),
-  }),
-  miniAction: action => $(action).click(),
   authority: () => socket.peerRoom && state.isHost,
   reference: () => Math.max(0, position() + (socket.hostBias ?? 0)),
   calibrating: () => socket.calibrating,
@@ -237,16 +219,7 @@ function clock() {
 setInterval(() => {
   if (socket.connected) clock();
 }, 3000);
-const autoPop = $("autoPop");
-try { autoPop.setAttribute("aria-pressed", String(localStorage.getItem("gd-auto-pop") === "on")); } catch {}
-autoPop.onclick = () => {
-  const enabled = autoPop.getAttribute("aria-pressed") !== "true";
-  autoPop.setAttribute("aria-pressed", String(enabled));
-  try { localStorage.setItem("gd-auto-pop", enabled ? "on" : "off"); } catch {}
-  notice(enabled ? "Auto pop-out on · Allow pop-ups for this site when prompted." : "Auto pop-out off");
-};
 document.addEventListener("visibilitychange", () => {
-  yt.tabChanged(autoPop.getAttribute("aria-pressed") === "true");
   if (!document.hidden && state.code && socket.connected) {
     clock();
     sync();
@@ -809,7 +782,7 @@ function animateBeat() {
     !locallyDelayed() && (track().video || (!audio.paused && audio.readyState >= 3));
   const spinning = !!moving && (!track().video || yt.isPlaying());
   $("queue").classList.toggle("rolling", spinning);
-  if (!$("videoDock").hidden && !yt.detached()) {
+  if (!$("videoDock").hidden) {
     const motor = !!moving;
     const panel = $("videoDock");
     if (panel.classList.contains("rolling") !== motor) panel.classList.toggle("rolling", motor);
@@ -1298,10 +1271,9 @@ $("tapeVolume").oninput = e => {
   displayVolume(value);
 };
 setInterval(() => {
-  if (!$("videoDock").hidden && !yt.detached() && !$("tapeVolume").matches(":active"))
+  if (!$("videoDock").hidden && !$("tapeVolume").matches(":active"))
     displayVolume(yt.volume());
 }, 500);
-$("popVideo").onclick = () => yt.popOut();
 $("resync").onclick = () => {
   if (!reduced.matches) $("resync").querySelector("svg").animate(
     [{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}],{duration:650,easing:"ease-out"});
