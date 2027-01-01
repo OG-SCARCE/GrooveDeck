@@ -413,6 +413,9 @@ function apply(s) {
     lookupKey = activeTempo = null;
     lastBeat = 0;
     lastColor = "";
+    discSpin?.cancel();
+    discSpin = undefined;
+    ramp = 0;
     loaded = sourceKey;
     ambient(t);
     $("videoDock").style.setProperty("--cover", t.video ? "url(" + thumbnail(t.video) + ")" : "none");
@@ -542,6 +545,7 @@ function tune(index, count, step, reset) {
   rulerIndex = index;
   numbers.replaceChildren();
 }
+let activeCover;
 function render(rebuild = false) {
   const stage = $("stage"),
     ruler = $("ruler"),
@@ -557,6 +561,7 @@ function render(rebuild = false) {
   tune(state.index, n, step, rebuild);
   $("queue").replaceChildren();
   if (rebuild) stage.replaceChildren();
+  activeCover = undefined;
   state.tracks.forEach((t, i) => {
     let d = i - state.index;
     if (d > n / 2) d -= n;
@@ -597,6 +602,7 @@ function render(rebuild = false) {
       el.style.setProperty("--" + k, v);
     el.style.zIndex = 100 - a;
     el.classList.toggle("selected", !a);
+    if (!a) activeCover = el.querySelector(".discCover");
     el.hidden = a > 6;
     const mark = document.createElement("button");
     mark.className = "mark" + (!a ? " current" : "");
@@ -731,6 +737,39 @@ function resizeWave() {
   pen.setTransform(ratio,0,0,ratio,0,0);
   lastColor = "";
 }
+let discSpin, ramp = 0, lastSpin = 0;
+function driveDisc(now, playing) {
+  const elapsed = Math.min(100, now - lastSpin);
+  lastSpin = now;
+  const cover = reduced.matches ? undefined : activeCover;
+  if (discSpin?.effect.target !== cover) {
+    // Keep the angle and speed when a queue edit rebuilds the same case.
+    const phase = discSpin?.currentTime ?? 0;
+    if (!cover) ramp = 0;
+    discSpin?.cancel();
+    discSpin = cover?.animate(
+      [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+      { duration: 10000, iterations: Infinity }
+    );
+    if (discSpin) {
+      discSpin.pause();
+      discSpin.currentTime = phase;
+      if (ramp) discSpin.play();
+    }
+  }
+  if (!discSpin) return;
+  // Reverse the same speed curve on a quick pause/resume.
+  const next = Math.max(0, Math.min(1, ramp + elapsed / (playing ? 1500 : -1800)));
+  if (next === ramp) return;
+  ramp = next;
+  if (!ramp) {
+    if (discSpin.playState !== "paused") discSpin.pause();
+    return;
+  }
+  discSpin.updatePlaybackRate(ramp * ramp * (3 - 2 * ramp));
+  if (discSpin.playState === "paused") discSpin.play();
+}
+
 function animateBeat() {
   const now = performance.now();
   if (now - lastDraw < 25 || !width) return;
@@ -738,7 +777,7 @@ function animateBeat() {
   const moving = !reduced.matches && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !leftBehind() && (track().video || (!audio.paused && audio.readyState >= 3));
   const spinning = !!moving && (!track().video || yt.isPlaying());
-  $("stage").classList.toggle("rolling", spinning);
+  driveDisc(now, spinning);
   $("queue").classList.toggle("rolling", spinning);
   if (!$("videoDock").hidden && !yt.detached()) {
     const motor = !!moving;
