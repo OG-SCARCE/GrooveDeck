@@ -36,7 +36,6 @@ header,
 footer,
 nav,
 strong,
-.views,
 button,
 .buttons,
 .time,
@@ -106,18 +105,9 @@ button svg {
   width: 18px;
   height: 18px;
 }
-.views {
-  margin-left: auto;
-  gap: 9px;
-}
 .on { color: var(--ink); }
-.views .on {
-  color: var(--bg);
-  background: var(--ink);
-  border-color: transparent;
-}
-.views .on:hover { opacity: .85; }
 #theme {
+  margin-left: auto;
   width: 40px;
   padding: 0;
 }
@@ -520,9 +510,6 @@ h2 {
   .actions {
     gap: 5px;
   }
-  .views i {
-    display: none;
-  }
 }
 @media (max-width: 720px) {
   body {
@@ -544,10 +531,6 @@ h2 {
     order: 3;
     width: 100%;
     justify-content: center;
-  }
-  .views button {
-    padding: 0 8px;
-    height: 28px;
   }
   #theme {
     width: 36px;
@@ -1243,7 +1226,6 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   header { gap:4px; padding-inline:3vw; }
   header strong { font-size:18px; margin:0; }
   header strong svg { width:28px; }
-  header .views button { padding-inline:6px; font-size:12px; }
   #theme { width:32px; height:32px; }
   footer { padding-inline:3vw; gap:5px; }
   .actions button { padding-inline:7px; }
@@ -1367,8 +1349,8 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   header strong {font-size:16px;margin:0}
   header strong svg {width:23px}
   nav {order:0;width:auto}
-  header button, #room button,.views button,.actions button {height:28px;font-size:11px;padding:0 6px}
-  .views i,.actions i {display:none}
+  header button, #room button,.actions button {height:28px;font-size:11px;padding:0 6px}
+  .actions i {display:none}
   #theme {width:28px;height:28px}
   footer {grid-template-columns:minmax(0,1fr) 32% auto}
   .player {grid-column:auto;grid-row:auto}
@@ -1481,11 +1463,32 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 }
 
 @media (max-width: 1060px) {
-  .views, #room { gap: 5px; }
-  .views button, #room button { padding-inline: 10px; font-size: 13px; }
+  #room { gap: 5px; }
+  #room button { padding-inline: 10px; font-size: 13px; }
 }
 @media (min-width: 721px) and (max-width: 900px), (max-width: 420px), (max-height: 500px) {
-  .views, #room { gap: 4px; }
-  .views button, #room button { padding-inline: 7px; font-size: 12px; gap: 4px; }
+  #room { gap: 4px; }
+  #room button { padding-inline: 7px; font-size: 12px; gap: 4px; }
   #hostBadge { padding-inline: 2px; }
+}
+#installGuide { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; }
+#getApk {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 30px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity .2s ease;
+}
+#getApk:hover { opacity: .85; }
+#getApk:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#apkGuide small { display: block; text-align: center; margin: 8px 0 14px; }
+@media (max-width: 360px) {
+  #installGuide { padding: 18px; }
 }

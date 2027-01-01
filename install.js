@@ -10,11 +10,12 @@ let installed = false;
 
 function refresh() {
   const inApp = installed || standalone.matches || navigator.standalone;
-  button.hidden = !!inApp || !(ios || android || promptEvent);
+  button.hidden = !!inApp;
   install.hidden = !promptEvent;
   if (inApp && guide.open) guide.close();
 }
 
+document.getElementById("apkGuide").hidden = ios;
 document.getElementById("iosGuide").hidden = android;
 document.getElementById("androidGuide").hidden = ios;
 button.onclick = () => guide.showModal();

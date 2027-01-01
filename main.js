@@ -17,8 +17,6 @@ const $ = (id) => document.getElementById(id),
 const directory = partyDirectory(socket);
 const paths = {
   plus: "M12 4v16M4 12h16",
-  wave: "M3 11v3m4-7v11m5-15v18m5-14v10m4-7v4",
-  shelf: "M4 4v16M9 4v16M14 4v16M18 4l3 16",
   sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
   list: "M4 6h16M4 12h16M4 18h9",
   forward: "M5 5l11 7-11 7zM18 5v14",
@@ -43,7 +41,6 @@ const solo = () => ({
 let videoLength = 0;
 let state = solo(),
   offset = 0,
-  shelf = false,
   seeking = false,
   toastTimer,
   loaded = "",
@@ -401,7 +398,7 @@ function apply(s) {
     ? "Import your playlist or add the first song."
     : "Add the first song or wait for the host.";
   $("firstList").hidden = $("importList").hidden = !s.isHost;
-  for (const id of ["play", "prev", "next", "playlist", "wave", "shelf"])
+  for (const id of ["play", "prev", "next", "playlist"])
     $(id).disabled = empty;
   $("ruler").style.visibility = empty ? "hidden" : "";
 
@@ -474,7 +471,7 @@ function apply(s) {
   $("seek").disabled = !length;
   $("seek").max = length || 1;
   videoLayout();
-  const key = [s.isHost, s.myOwner, ...s.tracks.map(t => t.trackId || t.src)].join();
+  const key = [!!s.code, s.isHost, s.myOwner, ...s.tracks.map(t => t.trackId || t.src)].join();
   if (empty && modal.open && !$("queue").hidden) modal.close();
   if (key !== lastTracks || lastIndex !== s.index) {
     render(key !== lastTracks);
@@ -586,7 +583,8 @@ function tune(index, count, step, reset) {
   numbers.replaceChildren();
 }
 let lastCaseSize;
-function render(rebuild = false, layoutOnly = false) {
+function render(rebuild = false) {
+  const shelf = Boolean(state.code);
   const stage = $("stage"),
     ruler = $("ruler"),
     w = stage.clientWidth || $("screen").clientWidth,
@@ -603,8 +601,8 @@ function render(rebuild = false, layoutOnly = false) {
   stage.classList.toggle("shelf", shelf);
   stage.style.setProperty("--size", Math.round(size * resolution) + "px");
   ruler.style.setProperty("--step", step + "px");
-  if (!layoutOnly) tune(state.index, n, step, rebuild);
-  if (!layoutOnly) $("queue").replaceChildren();
+  tune(state.index, n, step, rebuild);
+  $("queue").replaceChildren();
   if (rebuild) stage.replaceChildren();
   state.tracks.forEach((t, i) => {
     let d = i - state.index;
@@ -649,7 +647,6 @@ function render(rebuild = false, layoutOnly = false) {
     el.style.zIndex = 100 - a;
     el.classList.toggle("selected", !a);
     el.hidden = a > 6;
-    if (layoutOnly) return;
     const mark = document.createElement("button");
     mark.className = "mark" + (!a ? " current" : "");
     mark.textContent = pad(i + 1);
@@ -721,16 +718,6 @@ function render(rebuild = false, layoutOnly = false) {
     stage.classList.remove("resizing");
   }
 }
-function view(v) {
-  shelf = v;
-  $("wave").ariaPressed = String(!v);
-  $("shelf").ariaPressed = String(v);
-  $("wave").classList.toggle("on", !v);
-  $("shelf").classList.toggle("on", v);
-  render(false, true);
-}
-$("wave").onclick = () => view(false);
-$("shelf").onclick = () => view(true);
 $("theme").onclick = () => document.body.classList.toggle("light");
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
