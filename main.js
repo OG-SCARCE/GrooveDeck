@@ -5,7 +5,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=44";
+import { youtube, readPlaylist } from "./player.js?v=45";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -222,6 +222,7 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.code && socket.connected) {
     clock();
+    if (track().video) yt.foreground();
     sync();
   }
 });
@@ -778,7 +779,7 @@ function animateBeat() {
   const now = performance.now();
   if (now - lastDraw < 25 || !width) return;
   lastDraw = now;
-  const moving = !reduced.matches && !rejoining && state.playing && ((!state.waiting && !state.held) || localStart()) &&
+  const moving = !reduced.matches && !rejoining && !yt.isBlocked() && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !locallyDelayed() && (track().video || (!audio.paused && audio.readyState >= 3));
   const spinning = !!moving && (!track().video || yt.isPlaying());
   $("queue").classList.toggle("rolling", spinning);

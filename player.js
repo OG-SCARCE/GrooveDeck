@@ -85,7 +85,7 @@ export function youtube({
   // A paused player is ready only after seeking to the shared checkpoint.
   function prepare(status, delay) {
     if (delay === "ad") return;
-    if (blocked) return report("blocked");
+    if (blocked) return report("rejoining");
     if (status === 3) {
       if (delay === "ready") report("aligning");
       return;
@@ -125,7 +125,7 @@ export function youtube({
     if (calibrating()) return;
     const delay = hold();
     if (failed) return report("error");
-    if (blocked) return report("blocked");
+    if (blocked) return report("rejoining");
     if (finished) return;
     const now = Date.now();
     const available = ready && !switching && currentVideo();
@@ -162,6 +162,21 @@ export function youtube({
       return report(delay ? "aligning" : "syncing");
     }
     report(Math.abs(time - target) <= (authority() ? 1.2 : tolerance) ? "synced" : "syncing");
+  }
+  // The iframe cannot distinguish a system pause from a tap. Only
+  // GrooveDeck's explicit transport controls should request a room pause.
+  function pauseHere() {
+    switching = requested = false;
+    blocked = true;
+    playbackChanged();
+    report("rejoining");
+  }
+  function foreground() {
+    if (document.hidden || !ready || failed || !playing() || rejoining() ||
+        finished || hold() || !currentVideo()) return;
+    // Mobile browsers may suspend JS before delivering the pause event.
+    if (!blocked && player.getPlayerState() === 2 && (requested || switching)) pauseHere();
+    if (blocked) unlock();
   }
   function joinLive() {
     if (!rejoining() || !playing()) return;
@@ -282,10 +297,7 @@ export function youtube({
           },
           onAutoplayBlocked: () => {
             if (token === version && playing() && player.getPlayerState() !== 1) {
-              switching = requested = false;
-              blocked = true;
-              playbackChanged();
-              report("blocked");
+              pauseHere();
             }
           },
           onError: () => {
@@ -324,14 +336,21 @@ export function youtube({
               if (unlocked) {
                 requested = true;
                 playbackChanged();
-                if (hold() === "blocked") report("aligning");
+                resetCheck();
+                const live = reference();
+                if (!waiting() && Math.abs(player.getCurrentTime() - live) > tolerance)
+                  player.seekTo(live, true);
+                report(hold() ? "aligning" : "syncing");
               }
               const info = player.getVideoData?.();
               if (info?.title) metadata(info.title, info.author);
               if (!playing()) change(true, player.getCurrentTime());
               else sync();
             }
-            if (e.data === 2 && !interruption && !rejoining() && playing() && requested && !blocked && !hold()) {
+            if (e.data === 2 && !rejoining() && playing() && requested && !blocked && !hold()) {
+              if (player.getPlayerState() !== 2) return;
+              if (shared() || document.hidden) return pauseHere();
+              if (interruption) return;
               requested = false;
               change(false, player.getCurrentTime());
             }
@@ -367,7 +386,7 @@ export function youtube({
     return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
   }
   const playhead = () => !interruption && isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
-  return { joinLive, unlock, isBlocked: () => blocked, playhead, sync, select, resync, check, resetCheck, setVolume, volume, isPlaying };
+  return { foreground, joinLive, unlock, isBlocked: () => blocked, playhead, sync, select, resync, check, resetCheck, setVolume, volume, isPlaying };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.
