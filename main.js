@@ -1,4 +1,4 @@
-import { partyDirectory } from "./parties.js?v=26";
+import { partyDirectory } from "./parties.js?v=27";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
 import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
@@ -918,6 +918,7 @@ function browseParties() {
   stopBrowsing?.();
   $("partyList").replaceChildren();
   $("partyStatus").textContent = "Looking for open rooms…";
+  const rows = new Map();
   let previous;
   stopBrowsing = directory.browse((rooms, message) => {
     if (!modal.open || $("parties").hidden) return;
@@ -925,11 +926,37 @@ function browseParties() {
     const signature = JSON.stringify(rooms);
     if (previous === signature) return;
     previous = signature;
-    $("partyList").replaceChildren(...rooms.map(({code, partyName, hostName, count, playing, song, hasTrack}) => {
-      const button = document.createElement("button");
-      button.className = "partyRow";
-      button.innerHTML = '<span class="partyInfo"><bdi></bdi><small></small><span class="partySong"></span></span><span class="joinParty">Join ↗</span>';
-      const info = button.firstElementChild;
+    // Keep the existing discs mounted so unrelated party updates don't restart the spin.
+    const available = new Set(rooms.map(room => room.code));
+    for (const [code, row] of rows) {
+      if (available.has(code)) continue;
+      row.remove();
+      rows.delete(code);
+    }
+    for (const {code, partyName, hostName, count, playing, song, hasTrack, video} of rooms) {
+      let button = rows.get(code);
+      if (!button) {
+        button = document.createElement("button");
+        button.className = "partyRow";
+        button.innerHTML = '<span class="partyDisc" aria-hidden="true"></span><span class="partyInfo"><bdi></bdi><small></small><span class="partySong"></span></span><span class="joinParty">Join ↗</span>';
+        rows.set(code, button);
+        $("partyList").append(button);
+      }
+      const disc = button.firstElementChild;
+      if (disc.dataset.video !== (video || "")) {
+        disc.dataset.video = video || "";
+        disc.replaceChildren();
+        if (video) {
+          const art = new Image();
+          art.alt = "";
+          art.loading = "lazy";
+          art.onerror = () => art.remove();
+          art.src = thumbnail(video);
+          disc.append(art);
+        }
+      }
+      disc.classList.toggle("spinning", !!(playing && hasTrack));
+      const info = button.children[1];
       info.firstElementChild.textContent = partyName || "Listening party";
       info.children[1].textContent = "Hosted by " + (hostName || "Listener") + " · " + count + " listening";
       const songLine = info.lastElementChild;
@@ -945,8 +972,7 @@ function browseParties() {
         }
         enter(code, false, name);
       };
-      return button;
-    }));
+    }
   });
 }
 $("refreshParties").onclick = browseParties;

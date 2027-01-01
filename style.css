@@ -1492,3 +1492,40 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 .partySong { font-size:12px; line-height:1.4; color:var(--dim); }
 .partySong.live { color:var(--accent); }
 .joinParty { color:var(--accent); white-space:nowrap; font-size:13px; }
+.partyInfo { flex:1; }
+.partyDisc {
+  flex:none;
+  width:48px;
+  aspect-ratio:1;
+  position:relative;
+  border-radius:50%;
+  overflow:hidden;
+  background:conic-gradient(from 25deg,#777980,#e0edf4,#aaa3b9,#64686f,#c4d2c5,#eee3da,#777980);
+  box-shadow:0 0 0 1px #ffffff70,0 0 0 3px #0007,0 3px 7px #0006;
+}
+.partyDisc img {
+  width:100%; height:100%; object-fit:cover;
+  transform:scale(1.36) rotate(0deg);
+  animation:partySpin 6s linear infinite paused;
+}
+@keyframes partySpin { to { transform:scale(1.36) rotate(360deg) } }
+.partyDisc::before,.partyDisc::after {
+  content:""; position:absolute; border-radius:50%; z-index:1;
+}
+.partyDisc::before {
+  inset:0;
+  background:conic-gradient(from 35deg,transparent,#fff3 6%,transparent 15% 45%,#fff2 56%,transparent 65%);
+  box-shadow:inset 0 0 0 1px #ffffff60, inset 0 0 4px #0007;
+}
+.partyDisc::after {
+  inset:38%;
+  background:radial-gradient(circle,#111 0 31%,#aaa 34% 45%,#222b 49% 64%,#fff9 67%);
+  box-shadow:0 0 0 1px #0008;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .partyDisc.spinning img { animation-play-state:running; }
+}
+@media (max-width:420px) {
+  .partyDisc { width:39px; }
+  .partyRow { gap:9px; padding:11px 9px; }
+}

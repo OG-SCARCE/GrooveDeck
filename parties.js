@@ -12,6 +12,8 @@ function summary(entry) {
     partyName: cleanParty(entry.partyName) || "Listening party",
     hostName: cleanName(entry.hostName) || "Listener",
     song: cleanSong(entry.song), hasTrack: !!entry.hasTrack,
+    ...(entry.hasTrack && typeof entry.video === "string" && /^[-\w]{11}$/.test(entry.video)
+      ? { video: entry.video } : {}),
   };
 }
 
@@ -154,7 +156,7 @@ export function partyDirectory(socket) {
       const party = state.isHost && !state.locked && summary({
         code: state.code, count: state.count, playing: state.playing && !state.held,
         partyName: state.partyName, hostName: state.names?.[0] || state.name,
-        song, hasTrack: !!track
+        song, hasTrack: !!track, video: track?.video
       });
       if (!party) {
         listing?.stop();
