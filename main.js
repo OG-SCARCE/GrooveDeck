@@ -5,7 +5,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=43";
+import { youtube, readPlaylist } from "./player.js?v=44";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -852,6 +852,7 @@ $("stage").onwheel = (e) => {
   }
 };
 window.onkeydown = (e) => {
+  if ($("installGuide").open) return;
   if (
     $("listeners").open ||
     $("kickConfirm").open || $("poll").open ||

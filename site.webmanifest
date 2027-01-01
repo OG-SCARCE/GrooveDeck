@@ -1,6 +1,9 @@
 {
   "name": "GrooveDeck — Listening Rooms",
   "short_name": "GrooveDeck",
+  "id": "./",
+  "description": "Listen with friends in live rooms and build a shared playlist.",
+  "categories": ["music", "entertainment"],
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

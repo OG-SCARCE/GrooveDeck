@@ -1477,3 +1477,22 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 @media(prefers-reduced-motion:no-preference) {
   #resync:hover svg {animation:spinVinyl 1.5s linear infinite}
 }
+
+#installApp {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--accent);
+}
+#installApp:hover svg { transform: translateY(2px); }
+#installGuide form button { float:right; width:32px; height:32px; padding:0; font-size:20px }
+#installGuide img { border-radius:14px }
+#installGuide h2 { margin:14px 0 8px }
+#installGuide p, #installGuide section { color:var(--dim); line-height:1.5 }
+#installGuide section { border-top:1px solid var(--line); padding-top:14px; margin-top:14px }
+#installGuide h3 { color:var(--accent); margin:0 0 6px; font-size:15px }
+#installGuide b { color:var(--ink) }
+#nativeInstall { margin-top:18px; width:100% }
+@media(max-width:900px), (max-height:500px) {
+  #installApp { width:30px; height:30px; flex-shrink:0 }
+}

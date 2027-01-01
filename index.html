@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
   <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
-  <link rel="manifest" href="./site.webmanifest" />
+  <link rel="manifest" href="./site.webmanifest?v=44" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="GrooveDeck" />
   <meta property="og:title" content="GrooveDeck™ — Listening Rooms" />
@@ -21,7 +21,11 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=43" />
+  <link rel="stylesheet" href="./style.css?v=44" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="GrooveDeck" />
+  <script type="module" src="./install.js?v=44"></script>
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -52,6 +56,11 @@
       <button id="create" class="primary">
         <i data-icon="plus"></i>Create room</button
       ><button id="join">Join room</button>
+      <button id="installApp" hidden aria-label="Install GrooveDeck" title="Install GrooveDeck">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/>
+        </svg>
+      </button>
     </nav>
     <nav id="room" hidden>
       <button id="invite"></button><span id="hostBadge" hidden>Host</span
@@ -238,10 +247,25 @@
       <button id="loadList" class="primary">Import playlist</button>
     </form>
   </dialog>
+  <dialog id="installGuide" aria-labelledby="installTitle">
+    <form method="dialog"><button aria-label="Close install guide">×</button></form>
+    <img src="./icon-192.png" width="54" height="54" alt="">
+    <h2 id="installTitle">Install GrooveDeck</h2>
+    <p>Open your listening rooms from the home screen. Live rooms need an internet connection.</p>
+    <section id="iosGuide">
+      <h3>iPhone &amp; iPad</h3>
+      In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Turn on <b>Open as Web App</b> if shown and tap <b>Add</b>.
+    </section>
+    <section id="androidGuide">
+      <h3>Android</h3>
+      Open the browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>, then <b>Install</b> if offered.
+    </section>
+    <button class="primary" id="nativeInstall" hidden>Install app</button>
+  </dialog>
   <button id="unlock" hidden>Tap to listen</button>
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=43"></script>
+  <script type="module" src="./main.js?v=44"></script>
 </body>
 </html>

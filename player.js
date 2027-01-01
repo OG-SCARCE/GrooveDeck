@@ -60,6 +60,7 @@ export function youtube({
   let player,
     joinRequested = false,
     switching = false,
+    heardCurrent = false,
     finished = false,
     ready = false,
     version = 0,
@@ -129,6 +130,7 @@ export function youtube({
     const now = Date.now();
     const available = ready && !switching && currentVideo();
     const status = available ? player.getPlayerState() : -1;
+    if (status === 0 && heardCurrent) return; // sync handles the ended state.
     if (delay && delay !== "loading" && delay !== "blocked" && delay !== "ad") {
       lastTime = stalledAt = undefined;
       if (available) prepare(status, delay);
@@ -172,6 +174,11 @@ export function youtube({
     resetCheck();
     player.loadVideoById(selected, reference());
   }
+  function finishTrack() {
+    if (rejoining() || finished || !playing() || hold() || blocked) return;
+    finished = true;
+    ended();
+  }
   function sync() {
     if (!rejoining()) joinRequested = false;
     if (!ready || failed) return;
@@ -205,8 +212,13 @@ export function youtube({
       return prepare(status, delay);
     }
     if (blocked || status === 3) return;
+    // A delayed or missing end event must not strand the queue. Confirm
+    // playback first so a stale ENDED state cannot skip a new selection.
+    if (status === 0 && heardCurrent && !waiting() &&
+        player.getVideoData?.()?.video_id === selected) return finishTrack();
     if (interruption && (status === 1 || requested)) return;
     if (status === 1 && !currentVideo()) return;
+    if (status === 1) heardCurrent = true;
     if (!delay && status === 1 && waiting()) {
       started();
       return;
@@ -226,7 +238,7 @@ export function youtube({
   async function select(id, rebuild = false) {
     resetCheck();
     selected = id;
-    switching = finished = false;
+    heardCurrent = switching = finished = false;
     // Keep the same iframe and its playback session across queue transitions.
     if (id && ready && !failed && !rebuild) {
       const start = Math.max(0, position());
@@ -323,10 +335,7 @@ export function youtube({
               requested = false;
               change(false, player.getCurrentTime());
             }
-            if (e.data === 0 && !rejoining() && !finished && playing() && !hold()) {
-              finished = true;
-              ended();
-            }
+            if (e.data === 0) finishTrack();
           },
         },
       });
