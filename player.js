@@ -1,3 +1,4 @@
+import { driftCorrection, tolerance } from "./sync.js?v=32";
 const apis = new WeakMap();
 function loadAPI(view = window) {
   if (view.YT?.Player) return Promise.resolve(view.YT);
@@ -27,6 +28,7 @@ function loadAPI(view = window) {
 export function youtube({
   notice,
   shared,
+  calibrating = () => false,
   hold,
   reportDelay,
   position,
@@ -97,7 +99,9 @@ export function youtube({
     requested = false,
     failed = false;
   let lastTime, stalledAt, lastReport, lastSent, lastSeek = 0;
+  const drift = driftCorrection();
   function resetCheck() {
+    drift.reset();
     lastTime = stalledAt = lastReport = undefined;
     lastSeek = 0;
   }
@@ -131,7 +135,7 @@ export function youtube({
       return;
     }
     const diff = Math.abs(player.getCurrentTime() - position());
-    if (diff <= 0.35) {
+    if (diff <= tolerance || (lastSeek && diff <= 0.35 && Date.now() - lastSeek >= 800)) {
       if (delay !== "ready") report("ready");
     } else {
       if (delay === "ready") report("aligning");
@@ -142,7 +146,7 @@ export function youtube({
     }
   }
   function check() {
-    if (!shared() || !playing()) return resetCheck();
+    if (!shared() || !playing() || calibrating()) return resetCheck();
     const delay = hold();
     if (delay === "ad") return;
     if (failed) return report("error");
@@ -160,7 +164,7 @@ export function youtube({
     if (moving) {
       stalledAt = now;
       if (delay) report("aligning");
-      else report(Math.abs(time - position()) < 0.8 ? "synced" : "syncing");
+      else report(Math.abs(time - position()) <= tolerance ? "synced" : "syncing");
     } else {
       stalledAt ??= now;
       if (!delay && now - stalledAt >= 2000) report("loading");
@@ -179,8 +183,11 @@ export function youtube({
       resetCheck();
       return;
     }
-    if (delay && delay !== "loading" && delay !== "blocked")
+    if (calibrating()) return;
+    if (delay && delay !== "loading" && delay !== "blocked") {
+      drift.reset();
       return prepare(status, delay);
+    }
     if (blocked || status === 3) return;
     if (!delay && status === 1 && waiting()) {
       started();
@@ -191,9 +198,12 @@ export function youtube({
       requested = true;
       player.playVideo();
     }
-    if (!delay && status === 1 &&
-        Math.abs(player.getCurrentTime() - target) > 0.8 && target < length)
-      player.seekTo(target, true);
+    if (!delay && status === 1) {
+      const actual = player.getCurrentTime();
+      const seek = shared() ? drift.target(performance.now(), actual, target, length)
+        : Math.abs(actual - target) > 0.8 && target < length ? target : undefined;
+      if (seek !== undefined) player.seekTo(seek, true);
+    }
   }
   async function select(id) {
     resetCheck();
@@ -269,6 +279,7 @@ export function youtube({
   function resync() {
     if (!ready || failed) return notice("Wait for the player to load.");
     blocked = requested = false;
+    drift.reset();
     if (!waiting() && position() < player.getDuration()) player.seekTo(position(), true);
     sync();
   }

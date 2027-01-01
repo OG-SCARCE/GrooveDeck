@@ -1,10 +1,10 @@
 // The coordinator owns the frozen song position and the common start time.
 // Only a player paused at that position can acknowledge this hold.
-export function readiness(refresh, countdownMs = 3000) {
+export function readiness(refresh, leadMs = 180) {
   const states = new Map();
   const bypassed = new Set();
   let source, round, deadline, timer, checkpoint;
-  function stopCountdown() {
+  function cancelResume() {
     clearTimeout(timer);
     deadline = 0;
   }
@@ -17,7 +17,7 @@ export function readiness(refresh, countdownMs = 3000) {
     timer.unref?.();
   }
   function clear() {
-    stopCountdown();
+    cancelResume();
     states.clear();
     bypassed.clear();
     source = round = checkpoint = null;
@@ -84,15 +84,16 @@ export function readiness(refresh, countdownMs = 3000) {
         for (const id of ids) if (states.get(id) === "ready") states.set(id,"aligning");
       }
       if (round) {
-        if (!ids.every(id => bypassed.has(id) || states.get(id) === "ready")) stopCountdown();
+        if (!ids.every(id => bypassed.has(id) || states.get(id) === "ready")) cancelResume();
         else if (!deadline) {
-          deadline = now + countdownMs;
-          timer = setTimeout(wake, countdownMs);
+          // Give the resume packet time to reach peers before the shared start.
+          deadline = now + leadMs;
+          timer = setTimeout(wake, leadMs);
           timer.unref?.();
         } else if (now >= deadline) {
           room.waiting = false;
           room.at = deadline;
-          stopCountdown();
+          cancelResume();
           round = null;
           for (const id of ids)
             if (!bypassed.has(id) || !delayed(states.get(id))) states.set(id,"syncing");

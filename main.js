@@ -1,16 +1,17 @@
+import { roomClock } from "./sync.js?v=32";
 import { partyDirectory } from "./parties.js?v=27";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
 import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=26";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=28";
+import { youtube, readPlaylist } from "./player.js?v=32";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=26")).createRooms(notice),
+    : (await import("./rooms.js?v=33")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -55,7 +56,7 @@ const track = () =>
     duration: 0,
     src: "",
   };
-const roomNow = () => Date.now() + (state.code ? offset : 0);
+const roomNow = () => Date.now() + (state.code ? socket.clockOffset ?? offset : 0);
 const localStart = () => state.resumeAt && roomNow() >= state.resumeAt;
 const position = () =>
   Math.min(
@@ -119,6 +120,7 @@ function videoLayout() {
 }
 const yt = youtube({
   layout: videoLayout,
+  calibrating: () => socket.calibrating,
   shared: () => !!state.code && state.count > 1,
   hold: () => leftBehind() ? "ad" : state.held && !localStart() ? state.syncStates[state.selfIndex] : null,
   reportDelay,
@@ -173,16 +175,25 @@ audio.onerror = () => notice("Cannot play this audio file");
 setInterval(() => {
   if (state.code && track().video && socket.connected) yt.check();
   if (state.code && state.playing && socket.connected) sync();
-}, 500);
+}, 250);
+let sampleClock = roomClock();
 function clock() {
+  if (socket.peerRoom) return;
+  const sample = sampleClock;
   const start = Date.now();
   socket.timeout(2500).emit("clock", (err, now) => {
-    if (!err) offset = now - (start + Date.now()) / 2;
+    if (!err && sample === sampleClock) offset = sample(start, now) ?? offset;
   });
 }
 setInterval(() => {
   if (socket.connected) clock();
-}, 15000);
+}, 3000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.code && socket.connected) {
+    clock();
+    sync();
+  }
+});
 let reconnecting = false,
   attempt = 0,
   retryTimer,
@@ -272,6 +283,7 @@ socket.on("closed", () => {
   notice("The host ended the room.");
 });
 socket.on("connect", () => {
+  sampleClock = roomClock();
   clock();
   if (!socket.peerRoom && state.code && !reconnecting)
     recover(state.code, readSession(state.code));
@@ -331,19 +343,12 @@ function leave() {
   apply(solo());
 }
 let startTimer;
-function updateCountdown() {
+function scheduleResume() {
   clearTimeout(startTimer);
+  if (!state.resumeAt || leftBehind()) return;
   const left = state.resumeAt - roomNow();
-  $("countdown").hidden = $("listCountdown").hidden = !(left > 0) || leftBehind();
-  if (!state.resumeAt) return;
   if (left <= 0) return sync();
-  const n = Math.min(3, Math.ceil(left / 1000));
-  $("seconds").textContent = n;
-  const label = state.bypassed?.some(Boolean) ? "Room resuming" : "Everyone ready";
-  $("countLabel").textContent = label;
-  $("listCountdown").textContent = label + " · Resuming in " + n;
-  $("resumePoint").textContent = "Resuming at " + time(state.position);
-  startTimer = setTimeout(updateCountdown, Math.max(1, left - (n - 1) * 1000));
+  startTimer = setTimeout(scheduleResume, Math.ceil(left));
 }
 function apply(s) {
   if (!s.code) closePoll();
@@ -361,6 +366,7 @@ function apply(s) {
   const added =
     s.code && s.code === state.code && s.tracks.length > state.tracks.length;
   const wasBehind = leftBehind();
+  if (s.at !== state.at || s.position !== state.position) yt.resetCheck();
   state = s;
   if (added)
     notice(
@@ -405,7 +411,6 @@ function apply(s) {
     s.names.forEach((name, i) => {
       if (canContinue(i) && s.delays[i]) banner.append(continueButton(i, name));
     });
-  updateCountdown();
   $("lyricsBtn").hidden = !t.src;
   if (loaded !== sourceKey) {
     $("lyrics").close();
@@ -441,6 +446,7 @@ function apply(s) {
     lastTracks = key;
     lastIndex = s.index;
   }
+  scheduleResume();
   if (wasBehind && !leftBehind() && s.playing && !s.held && s.bypassed?.[s.selfIndex]) yt.resync();
   else sync();
 }

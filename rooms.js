@@ -1,5 +1,6 @@
+import { roomClock } from "./sync.js?v=32";
 import { setTempo } from "./tempo.js?v=21";
-import { readiness } from "./readiness.js?v=16";
+import { readiness } from "./readiness.js?v=33";
 import { playbackPoll } from "./polls.js";
 import { removeEntry } from "./queue.js";
 
@@ -29,13 +30,13 @@ export function createRooms(notice) {
     timer,
     timeout,
     joining,
-    ping,
     latest,
     serial = Promise.resolve();
   let endedIndex = -1,
     handoff,
     alias,
     clockOffset = 0,
+    calibratingUntil = 0,
     roster = [],
     activeState,
     watchdog,
@@ -60,7 +61,7 @@ export function createRooms(notice) {
     roster = [];
     clockOffset = 0;
     const old = peer;
-    peer = host = room = joining = latest = ping = null;
+    peer = host = room = joining = latest = null;
     serial = Promise.resolve();
     clients.clear();
     kicked.clear();
@@ -261,7 +262,7 @@ export function createRooms(notice) {
       if (m.readiness) readinessState.report(c, m.readiness, room, tracks[room.index]);
       if (m.control) polls.ask(c, m.control, room, tracks);
       if (m.vote) polls.vote(c, m.vote, room, tracks);
-      if (m.clock) send(c, { now: Date.now() });
+      if (m.clock) send(c, { now: Date.now(), clockId: m.clockId });
       if (m.video && !Array.isArray(m.video)) addVideo(m.video, undefined, c.displayName, c.owner);
     });
     const drop = () => {
@@ -431,7 +432,6 @@ export function createRooms(notice) {
       alias = null;
       stopHandoff();
       host = null;
-      ping = null;
       old.destroy();
       const s = activeState;
       roster = (s.order || []).filter((id) => id !== old.id);
@@ -470,7 +470,12 @@ export function createRooms(notice) {
     if (handoff) scheduleProbe(8500);
     // A closed tab can leave a WebRTC channel apparently open for seconds.
     // Count consecutive unanswered probes so a suspended guest can wake safely.
-    let missed = 0, watching = false;
+    let missed = 0, watching = false, sequence = 0, sent;
+    const sample = roomClock();
+    function probe() {
+      sent = Date.now();
+      send(c, { clock: true, clockId: ++sequence });
+    }
     c.on("data", (m) => {
       if (peer !== p || host !== c || !m) return;
       missed = 0;
@@ -503,21 +508,27 @@ export function createRooms(notice) {
         }
         if (!watching) {
           watching = true;
+          calibratingUntil = Date.now() + 1200;
+          probe();
           clearInterval(watchdog);
           watchdog = setInterval(() => {
             if (host !== c || handoff) return;
             if (!c.open || missed >= 3) return migrate(id, false);
             missed++;
-            send(c, { clock: true });
+            probe();
           }, 1500);
           watchdog.unref?.();
         }
         deliver(m.state);
       }
-      if (Number.isFinite(m.now) && ping) {
-        clockOffset = m.now - (Date.now() + ping.start) / 2;
-        ping.callback(null, m.now);
-        ping = null;
+      // Older hosts omit clockId. There is only one probe stream per peer.
+      if (Number.isFinite(m.now) && sent !== undefined &&
+          (m.clockId === sequence || m.clockId === undefined)) {
+        clockOffset = sample(sent, m.now) ?? clockOffset;
+        sent = undefined;
+        // Gather a few quick samples before relying on a busy join-time reply.
+        if (sequence < 3) probe();
+        else calibratingUntil = 0;
       }
       if (m.removed) {
         serial = serial.then(() => {
@@ -624,13 +635,9 @@ export function createRooms(notice) {
         if (host) send(host, { control: d });
         else if (room) polls.ask(null, d, room, tracks);
       }
-      if (k === "clock") {
-        if (host) {
-          ping = { callback: d, start: Date.now() };
-          send(host, { clock: true });
-        } else d(null, Date.now());
-      }
     },
+    get calibrating() { return !!host && !handoff && Date.now() < calibratingUntil; },
+    get clockOffset() { return clockOffset; },
     peerRoom: true,
   };
 }
