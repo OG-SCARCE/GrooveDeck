@@ -1,6 +1,6 @@
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=14";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=15";
+import { youtube, readPlaylist } from "./player.js?v=17";
 import { cleanName } from "./names.js";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -100,7 +100,19 @@ function reportDelay(reason) {
   if (state.code && state.playing && track().video && state.count > 1)
     socket.emit("readiness", { trackId: track().trackId, round: state.round, reason });
 }
+function videoLayout() {
+  const dock = $("videoDock");
+  const detached = yt.detached();
+  const hidden = !track().video || !state.playing;
+  const changed = dock.hidden !== hidden || dock.classList.contains("detached") !== detached;
+  dock.hidden = hidden;
+  dock.classList.toggle("detached", detached);
+  $("popVideo").textContent = detached ? "Dock video ↙" : "Pop out ↗";
+  $("popVideo").title = detached ? "Return video to GrooveDeck" : "Move YouTube to a separate window";
+  if (changed) requestAnimationFrame(() => render());
+}
 const yt = youtube({
+  layout: videoLayout,
   shared: () => !!state.code && state.count > 1,
   hold: () => leftBehind() ? "ad" : state.held && !localStart() ? state.syncStates[state.selfIndex] : null,
   reportDelay,
@@ -367,7 +379,7 @@ function apply(s) {
   }
   const t = track();
   const sourceKey = t.trackId || t.src;
-  $("videoDock").hidden = !t.video;
+
   $("syncTools").hidden = !s.code || !t.video;
   $("adDelay").hidden = !s.playing || s.count < 2;
   $("adDelay").textContent = myDelay() === "ad" ? "I’m ready" : "Ad playing";
@@ -406,6 +418,7 @@ function apply(s) {
   $("seek").max = length || 1;
   $("play").innerHTML = icon(s.playing ? "pause" : "play");
   $("play").ariaLabel = s.playing ? "Pause" : "Play";
+  videoLayout();
   const key = [s.isHost, s.myOwner, ...s.tracks.map(t => t.trackId || t.src)].join();
   if (empty && modal.open && !$("queue").hidden) modal.close();
   if (key !== lastTracks || lastIndex !== s.index) {
@@ -947,6 +960,7 @@ socket.on("poll", p => {
 for (const choice of ["accept", "reject"])
   $(choice).onclick = () => socket.emit("vote", { id: currentPoll, accept: choice === "accept" });
 
+$("popVideo").onclick = () => yt.popOut();
 $("adDelay").onclick = () => {
   yt.resetCheck();
   reportDelay(leftBehind() ? "catchup" : myDelay() === "ad" ? "aligning" : "ad");

@@ -631,10 +631,10 @@ h2 {
   max-height: 54vw;
   background: #000;
 }
-body:has(#screen:not([hidden])) {
+body:has(#videoDock:not([hidden], .detached)) {
   min-height: 660px;
 }
-body:has(#screen:not([hidden])) #unlock {
+body:has(#videoDock:not([hidden], .detached)) #unlock {
   top: auto;
   bottom: 22vh;
 }
@@ -652,7 +652,7 @@ body:has(#screen:not([hidden])) #unlock {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
-#deck:has(#screen:not([hidden])) {
+#deck:has(#videoDock:not([hidden], .detached)) {
   grid-template-columns: minmax(0, 1fr) min(38vw, 600px);
   gap: 2vw;
   padding-right: 3vw;
@@ -754,10 +754,10 @@ button:disabled {
   color: var(--accent);
 }
 @media (max-width: 720px) {
-  body:has(#screen:not([hidden])) {
+  body:has(#videoDock:not([hidden], .detached)) {
     min-height: 850px;
   }
-  #deck:has(#screen:not([hidden])) {
+  #deck:has(#videoDock:not([hidden], .detached)) {
     grid-template-columns: 100%;
     grid-template-rows: 1fr max(200px, 43vw);
     gap: 6px;
@@ -1017,11 +1017,11 @@ button:disabled {
 #lines p { color: var(--dim); }
 #lines .current { color: var(--accent); font-weight: bold; }
 @media (min-width:721px) {
-  #deck:has(#screen:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(240px, 24vw, 356px); }
+  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-columns: minmax(0, 1fr) 240px; }
 }
 @media (max-width:720px) {
-  #deck:has(#screen:not([hidden])) { grid-template-rows: 1fr 244px; }
-  #videoDock { width: min(92vw, 355px); justify-self: center; }
+  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-rows: 1fr 274px; }
+  #videoDock { width: min(92vw, 260px); justify-self: center; }
   #screen #frame { width: 100%; height: 200px; }
   #lyricsBtn { font-size: 11px; padding: 0 6px; height: 26px; }
 }
@@ -1105,3 +1105,25 @@ button:disabled {
 }
 #people li > div { min-width: 0; }
 #holdBanner:has(.continueWithout) { max-height: 22vh; }
+#deck { position: relative; }
+#videoDock { gap: 6px; }
+#popVideo {
+  height: 30px;
+  font-size: 12px;
+  padding: 0 12px;
+  background: var(--panel);
+}
+#videoDock.detached {
+  position: absolute;
+  top: 6px;
+  right: 3vw;
+  z-index: 140;
+  width: auto;
+  justify-items: end;
+}
+#videoDock.detached #syncTools button { background: var(--panel); }
+@media (max-width:720px) {
+  #videoDock.detached { top: 0; }
+  #videoDock.detached #syncTools { flex-wrap: nowrap; }
+  body:has(#videoDock:not([hidden], .detached)) { min-height: 900px; }
+}

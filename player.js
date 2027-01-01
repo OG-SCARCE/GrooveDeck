@@ -1,25 +1,28 @@
-let api;
-function loadAPI() {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (!api)
-    api = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
+const apis = new WeakMap();
+function loadAPI(view = window) {
+  if (view.YT?.Player) return Promise.resolve(view.YT);
+  if (!apis.has(view)) {
+    const doc = view.document;
+    const api = new Promise((resolve, reject) => {
+      const script = doc.createElement("script");
       const timer = setTimeout(() => reject(Error()), 18000);
-      window.onYouTubeIframeAPIReady = () => {
+      view.onYouTubeIframeAPIReady = () => {
         clearTimeout(timer);
-        resolve(window.YT);
+        resolve(view.YT);
       };
       script.src = "https://www.youtube.com/iframe_api";
       script.onerror = () => {
         clearTimeout(timer);
         reject(Error());
       };
-      document.head.append(script);
-    }).catch((e) => {
-      api = null;
+      doc.head.append(script);
+    }).catch(e => {
+      apis.delete(view);
       throw e;
     });
-  return api;
+    apis.set(view, api);
+  }
+  return apis.get(view);
 }
 export function youtube({
   notice,
@@ -34,8 +37,49 @@ export function youtube({
   ended,
   duration,
   metadata,
+  layout = () => {},
 }) {
   const screen = document.getElementById("screen");
+  let external, pending, openingTimer, selected;
+  function closeWindow() {
+    clearTimeout(openingTimer);
+    const target = external || pending;
+    external = pending = null;
+    target?.close();
+  }
+  function dock() {
+    if (!external && !pending) return;
+    closeWindow();
+    select(selected);
+    layout();
+  }
+  function popOut() {
+    if (external || pending) return dock();
+    const view = window.open("./watch.html", "_blank",
+      "popup=yes,width=400,height=240,resizable=yes");
+    if (!view) return notice("Allow pop-ups to move the YouTube player.");
+    pending = view;
+    openingTimer = setTimeout(() => {
+      if (pending === view) {
+        closeWindow();
+        notice("Couldn’t open the player window.");
+      }
+    }, 8000);
+  }
+  function connectWindow(event) {
+    if (!pending || event.source !== pending || event.origin !== location.origin ||
+        event.data !== "groovedeck-player-ready") return;
+    clearTimeout(openingTimer);
+    external = pending;
+    pending = null;
+    external.addEventListener("pagehide", () => {
+      if (external === event.source) dock();
+    }, { once: true });
+    select(selected);
+    layout();
+  }
+  window.addEventListener?.("message", connectWindow);
+  window.addEventListener?.("pagehide", closeWindow);
   let player,
     ready = false,
     version = 0,
@@ -144,18 +188,23 @@ export function youtube({
   async function select(id) {
     resetCheck();
     const token = ++version;
-    player?.destroy();
+    selected = id;
+    try { player?.destroy(); } catch { /* The player window was closed. */ }
+    if (!id) closeWindow();
     player = null;
     ready = blocked = requested = failed = false;
-    screen.hidden = !id;
+    screen.hidden = !id || !!external;
     screen.replaceChildren();
     if (!id) return;
     try {
-      const YT = await loadAPI();
+      const view = external || window;
+      const doc = external ? external.document : document;
+      const container = external ? doc.getElementById("player") : screen;
+      const YT = await loadAPI(view);
       if (token !== version) return;
-      const frame = document.createElement("div");
+      const frame = doc.createElement("div");
       frame.id = "frame";
-      screen.append(frame);
+      container.replaceChildren(frame);
       player = new YT.Player(frame, {
         videoId: id,
         playerVars: { playsinline: 1, origin: location.origin },
@@ -199,6 +248,7 @@ export function youtube({
       });
     } catch {
       if (token === version) {
+        if (external) return dock();
         failed = true;
         report("error");
         notice("YouTube player unavailable. Check your connection.");
@@ -211,7 +261,7 @@ export function youtube({
     if (!waiting() && position() < player.getDuration()) player.seekTo(position(), true);
     sync();
   }
-  return { sync, select, resync, check, resetCheck };
+  return { sync, select, resync, check, resetCheck, popOut, detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.
