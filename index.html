@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=23" />
+  <link rel="stylesheet" href="./style.css?v=24" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -77,31 +77,44 @@
     </section>
     <main id="stage" aria-label="Disc collection"></main>
     <aside id="videoDock" hidden>
-      <div class="cassette" role="group" aria-label="GrooveDeck cassette player">
-        <div class="tapeBrand" aria-hidden="true">
-          <b>GrooveDeck</b><span class="tapeStripes"></span><span>GD–01</span>
-        </div>
+      <div class="miniDeck" role="group" aria-label="GrooveDeck mini turntable">
         <section id="screen" hidden></section>
-        <div class="tapePanel" aria-hidden="true">
-          <div class="tapeWindow">
-            <span class="spool"></span><span class="spool"></span>
+        <div class="turntable">
+          <div class="plinth" aria-hidden="true">
+            <div class="platter"><div class="vinyl"><span></span></div></div>
+            <svg viewBox="0 0 160 128" class="armAssembly" fill="none">
+              <defs>
+                <linearGradient id="steel" x2=".8" y2=".55">
+                  <stop stop-color="#888"/><stop offset=".35" stop-color="#faf8ef"/>
+                  <stop offset=".68" stop-color="#aaa9a8"/><stop offset="1" stop-color="#484846"/>
+                </linearGradient>
+              </defs>
+              <circle cx="138" cy="26" r="14" fill="#141418" stroke="#858487"/>
+              <g id="tonearm">
+                <rect x="132" y="5" width="12" height="13" rx="2" fill="url(#steel)" stroke="#161616"/>
+                <path d="M138 15V68 Q138 76 132 81 L110 96" stroke="#161616" stroke-width="7"/>
+                <path d="M138 15V68 Q138 76 132 81 L110 96" stroke="#bbb" stroke-width="4"/>
+                <path d="M137 15V68 Q137 75 131 80 L110 95" stroke="white" stroke-width="1.2"/>
+                <g transform="translate(111 96) rotate(55)">
+                  <rect x="-5" y="-8" width="10" height="19" rx="2" fill="#252529" stroke="#999"/>
+                  <rect x="-4" y="3" width="8" height="7" rx="1" fill="var(--led)"/>
+                </g>
+                <circle cx="138" cy="26" r="10" fill="url(#steel)" stroke="#171717"/>
+                <circle cx="138" cy="26" r="5" fill="#38383a" stroke="#777"/>
+              </g>
+            </svg>
           </div>
-          <div class="tapeMeters">
-            <div class="tapeScale"><span>STEREO</span><span>VU</span></div>
-            <div class="tapeLane">L<span id="meterL"></span></div>
-            <div class="tapeLane">R<span id="meterR"></span></div>
+          <div class="miniControls">
+            <label id="volumeDial" title="Volume">
+              <span class="dialFace"></span><span>VOL</span>
+              <input type="range" id="tapeVolume" min="0" max="100" value="100" aria-label="My volume">
+            </label>
+            <div class="tapeKeys">
+              <button id="tapePrev" aria-label="Previous track" title="Previous track"><i data-icon="back"></i></button>
+              <button id="tapePlay" aria-label="Play"></button>
+              <button id="tapeNext" aria-label="Next track" title="Next track"><i data-icon="forward"></i></button>
+            </div>
           </div>
-        </div>
-        <div class="transport">
-          <div class="tapeKeys">
-            <button id="tapePrev" aria-label="Previous track" title="Previous track"><i data-icon="back"></i></button>
-            <button id="tapePlay" aria-label="Play"></button>
-            <button id="tapeNext" aria-label="Next track" title="Next track"><i data-icon="forward"></i></button>
-          </div>
-          <label id="volumeDial" title="Volume">
-            <span>VOL</span><span class="dialFace"></span>
-            <input type="range" id="tapeVolume" min="0" max="100" value="100" aria-label="My volume">
-          </label>
         </div>
       </div>
       <button id="popVideo" title="Move YouTube to a separate window">Pop out ↗</button>
@@ -237,6 +250,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=23"></script>
+  <script type="module" src="./main.js?v=24"></script>
 </body>
 </html>

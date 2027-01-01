@@ -16,10 +16,10 @@ body {
     Helvetica,
     sans-serif;
   height: 100dvh;
-  min-height: 510px;
+  min-height: 0;
   display: grid;
   grid-template-rows: 84px 1fr 76px clamp(135px, 21vh, 210px);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 body.light {
   --bg: #efeeea;
@@ -519,7 +519,7 @@ h2 {
 @media (max-width: 720px) {
   body {
     grid-template-rows: 110px 1fr 65px 200px;
-    min-height: 620px;
+
   }
   header {
     padding: 10px 4vw;
@@ -622,9 +622,6 @@ h2 {
   min-height: 200px;
   max-height: 54vw;
   background: #000;
-}
-body:has(#videoDock:not([hidden], .detached)) {
-  min-height: 760px;
 }
 body:has(#videoDock:not([hidden], .detached)) #unlock {
   top: auto;
@@ -746,12 +743,9 @@ button:disabled {
   color: var(--accent);
 }
 @media (max-width: 720px) {
-  body:has(#videoDock:not([hidden], .detached)) {
-    min-height: 850px;
-  }
   #deck:has(#videoDock:not([hidden], .detached)) {
     grid-template-columns: 100%;
-    grid-template-rows: 1fr max(200px, 43vw);
+    grid-template-rows: minmax(0,1fr) auto;
     gap: 6px;
     padding: 0;
   }
@@ -1013,7 +1007,7 @@ button:disabled {
   #deck:has(#videoDock:not([hidden], .detached)) { grid-template-columns: minmax(0, 1fr) clamp(298px, 29vw, 384px); }
 }
 @media (max-width:720px) {
-  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-rows: 1fr 424px; }
+
   #videoDock { width: min(92vw, 372px); justify-self: center; }
   #screen #frame { width: 100%; height: 200px; }
   #lyricsBtn { font-size: 11px; padding: 0 6px; height: 26px; }
@@ -1118,7 +1112,6 @@ button:disabled {
 @media (max-width:720px) {
   #videoDock.detached { top: 0; }
   #videoDock.detached #syncTools { flex-wrap: nowrap; }
-  body:has(#videoDock:not([hidden], .detached)) { min-height: 1030px; }
 }
 
 /* Keep the artwork behind the existing controls and out of the layout. */
@@ -1214,10 +1207,10 @@ body {
   isolation: isolate;
   box-shadow: 0 12px 42px var(--tint);
 }
-.cassette::before {
+.miniDeck::before {
   content: "";
   position: absolute;
-  inset: -16px;
+  inset: 0;
   z-index: -1;
   background: var(--cover, none) center / cover, var(--accent);
   filter: blur(32px) saturate(1.5);
@@ -1294,117 +1287,6 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   #title, #artist { overflow-x: auto; scrollbar-width: none; }
 }
 
-/* GD–01: all hardware sits outside the unobstructed YouTube viewport. */
-.detached .cassette { display: none; }
-#videoDock:not(.detached) { isolation: isolate; }
-.cassette {
-  --led: color-mix(in srgb, var(--accent) 78%, #ffdcb2);
-  flex: 0 0 100%;
-  min-width: 0;
-  position: relative;
-  margin: 0 0 10px;
-  padding: 0 15px 14px;
-  color: #e3e1d9;
-  border-radius: 17px;
-  border: 1px solid #111214;
-  background:
-    repeating-linear-gradient(0deg,#ffffff04 0 1px,#0001 1px 2px),
-    linear-gradient(125deg,#494b4f,#252629 37%,#303135 65%,#191a1c);
-  box-shadow: inset 0 1px 1px #ffffff90, inset 2px 0 3px #ffffff24,
-    inset -2px 0 3px #000b, inset 0 -2px 1px #0a0b0c, 0 4px #17181a,
-    0 6px #080808, 0 16px 24px #0007, 0 0 45px var(--tint);
-}
-.cassette::after {
-  content: "";
-  position: absolute;
-  inset: 12px 9px;
-  pointer-events: none;
-  --screw: radial-gradient(circle,transparent 0 38%,#777 42%,#080808 54%,transparent 68%);
-  --slot: linear-gradient(135deg,#424246 42%,#111 44% 56%,#505155 59%);
-  background:
-    var(--screw) top left, var(--slot) top left,
-    var(--screw) top right, var(--slot) top right;
-  background-size: 8px 8px;
-  background-repeat: no-repeat;
-}
-.tapeBrand, .tapePanel, .transport, .tapeKeys, #volumeDial, .tapeScale, .tapeLane {
-  display:flex;
-  align-items:center;
-}
-.tapeBrand { margin:0 11px; height:33px; gap:10px; font: bold 10px monospace; letter-spacing:1px; }
-.tapeBrand b { font: italic 900 15px Arial; letter-spacing:-.85px; }
-.tapeStripes {
-  flex: 1;
-  height: 7px;
-  background: linear-gradient(90deg,var(--led),#ffffff25);
-  mask-image: repeating-linear-gradient(black 0 1px,transparent 1px 3px);
-}
-.cassette #screen {
-  background:#090909;
-  box-shadow: 0 0 0 3px #0a0b0c, 0 1px 1px 4px #ffffff30, 0 -1px 1px 4px #0009;
-}
-.cassette #screen #frame { width:100%; height:200px; max-height:none; }
-.tapePanel {
-  gap: 13px;
-  margin: 14px 0 10px;
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: linear-gradient(165deg,#242628,#101113);
-  box-shadow: inset 0 2px 4px #000, 0 1px 1px #fff4;
-}
-.tapeWindow {
-  width: 53%;
-  height: 44px;
-  border-radius: 6px;
-  background: linear-gradient(120deg,#ffffff12,transparent 50%),#0a0909;
-  border: 1px solid #454548;
-  box-shadow: inset 0 3px 6px #000;
-  display:flex;
-  justify-content: space-between;
-  align-items:center;
-  padding: 0 9px;
-  position:relative;
-  overflow:hidden;
-}
-.tapeWindow::before {
-  content:"";
-  position:absolute;
-  inset: 31% 27%;
-  background: repeating-linear-gradient(90deg,#cac6b7 0 1px,transparent 1px 6px) center/100% 5px no-repeat,
-    linear-gradient(180deg,#514139,#2c221e);
-  border:1px solid #090909;
-}
-.tapeWindow::after {
-  content:"";
-  position:absolute;
-  inset:0;
-  background:linear-gradient(115deg,transparent 25%,#fff1 26% 32%,transparent 33% 38%,#fff1 39% 42%,transparent 43%);
-}
-.spool {
-  width: 28px;
-  aspect-ratio:1;
-  border-radius:50%;
-  background: radial-gradient(circle,#171719 20%,transparent 22% 57%,#bbbcb5 59% 67%,#232325 69%),
-    repeating-conic-gradient(#dad8ce 0 17deg,#262528 18deg 60deg);
-  box-shadow: 0 0 0 3px #161618, 0 0 0 5px #463630, 0 0 0 7px #241d1b;
-  animation: tapeSpin 3.2s linear infinite paused;
-}
-.spool + .spool { animation-duration: 2.6s; }
-.rolling .spool { animation-play-state:running; }
-@keyframes tapeSpin { to { transform:rotate(360deg); } }
-.tapeMeters { flex:1; font: bold 9px monospace; color:#bcbcb7; }
-.tapeScale { justify-content:space-between; letter-spacing:1.3px; margin-bottom:4px; }
-.tapeLane { gap:5px; }
-.tapeLane span {
-  flex:1;
-  height:6px;
-  background: linear-gradient(to right, var(--led) 0 66%, #fbbe52 70% 85%,#ff5943 88%);
-  clip-path:inset(0 var(--cut,100%) 0 0);
-  mask-image: repeating-linear-gradient(90deg,black 0 5px,transparent 5px 7px);
-  transition:clip-path .1s linear;
-}
-.transport { gap:14px; justify-content:space-between; }
-.tapeKeys { flex:1; gap:3px; padding:3px 3px 5px; background:#0b0b0c; border-radius:7px; box-shadow:0 1px 1px #fff4; }
 #videoDock .tapeKeys button {
   flex:1;
   padding:0;
@@ -1439,14 +1321,9 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 #tapeVolume { position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:ew-resize; }
 #volumeDial:focus-within .dialFace { outline:2px solid var(--led); outline-offset:3px; }
 @media (max-width: 370px) {
-  .cassette { padding-inline:10px; }
-  .transport, .tapePanel { gap:8px; }
+
   #volumeDial { gap:6px; }
   #videoDock:not(.detached) #syncTools button, #videoDock:not(.detached) #popVideo { padding-inline:6px; font-size:11px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .spool { animation:none; }
-  .tapeLane span { transition:none; }
 }
 @media (max-width: 370px) {
   header { gap:4px; padding-inline:3vw; }
@@ -1463,4 +1340,155 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   #videoDock:not(.detached) #syncTools button, #videoDock:not(.detached) #popVideo {
     padding-inline:7px;
   }
+}
+
+/* A small record player below the screen, or alongside it on short displays. */
+.detached .miniDeck { display:none; }
+#videoDock:not(.detached) { isolation:isolate; gap:5px; }
+.miniDeck {
+  --led: color-mix(in srgb,var(--accent) 82%,#ffe1bd);
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  flex:0 0 100%;
+  min-width:0;
+  padding:10px;
+  margin-bottom:4px;
+  border-radius:16px;
+  background:linear-gradient(145deg,#494a4c,#252628 40%,#18181b);
+  box-shadow:inset 0 1px 1px #ffffff70,inset 0 -2px 1px #0009,0 3px #101012,0 8px 18px #0005;
+}
+.miniDeck #screen { background:black; box-shadow:0 0 0 2px #111,0 1px 1px 3px #ffffff30; }
+.miniDeck #screen #frame { width:100%;height:200px;max-height:none; }
+.turntable { display:flex; align-items:center; justify-content:space-evenly; gap:10px; padding-top:10px; }
+.plinth {
+  width: min(53%,150px);
+  position:relative;
+  aspect-ratio:1.25;
+  border-radius:10%;
+  background:linear-gradient(135deg,#fff3,transparent 60%),color-mix(in srgb,var(--led) 40%,#64594d);
+  box-shadow: inset 0 1px 1px #fff7,inset 0 -2px 2px #19171877,0 3px 4px #0007;
+}
+.plinth::after {
+  content:"";position:absolute;right:10%;bottom:9%;width:5%;aspect-ratio:1;border-radius:50%;
+  background:#434140;box-shadow:0 0 0 2px #0006,inset 0 1px #fff4;
+}
+.rolling .plinth::after {background:var(--led);box-shadow:0 0 7px var(--led),0 0 0 2px #0007}
+.platter {
+  position:absolute;left:4%;top:5%;width:72%;aspect-ratio:1;border-radius:50%;
+  background:conic-gradient(#aaa,#fff,#444,#aaa,#666,#ddd,#aaa);
+  box-shadow:0 2px 3px #0009,0 0 0 2px #151515;
+}
+.vinyl {
+  position:absolute;inset:3%;border-radius:50%;
+  background:repeating-radial-gradient(circle,#ffffff13 0 .5px,transparent .9px 2px),
+    conic-gradient(from 23deg,#101012,#37373a 9%,#080809 19%,#161618 40%,#424246 55%,#111113 69%,#050506 85%,#101012);
+  border:2px solid #111;
+  animation: spinVinyl 3.2s linear infinite paused;
+}
+.vinyl span {
+  position:absolute;inset:27%;border-radius:50%;
+  background: var(--cover) center/auto 136%, var(--led);
+  box-shadow:0 0 0 1px var(--led),0 0 0 3px #111;
+}
+.vinyl::after { content:"";position:absolute;inset:47%;border-radius:50%;background:#ddd;box-shadow:0 0 0 2px #171719; }
+.rolling .vinyl {animation-play-state:running}
+@keyframes spinVinyl {to{transform:rotate(360deg)}}
+.armAssembly { position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(1px 2px 1px #0009); }
+#tonearm { transform-origin:138px 26px;transform:rotate(-25deg);transition:transform .75s ease-in-out; }
+.rolling #tonearm {transform:rotate(var(--angle,0deg))}
+.miniControls { display:grid;justify-items:center;gap:10px;flex:1;max-width:148px; }
+#volumeDial {display:flex;align-items:center;gap:10px;color:#eee;}
+.tapeKeys { display:flex;width:100%;padding:3px 3px 5px;background:#101012;gap:2px;border-radius:7px; }
+#videoDock .tapeKeys svg {width:16px;height:16px}
+#videoDock #syncTools button, #videoDock #popVideo {font-size:11px;padding-inline:7px}
+@media (min-width:721px) {
+  body {grid-template-rows:clamp(54px,10dvh,84px) minmax(0,1fr) 65px clamp(96px,17dvh,190px)}
+}
+@media (max-width:720px), (max-height:620px) {
+  .miniDeck {grid-template-columns:minmax(200px,1fr) minmax(0,34%);gap:8px;padding:7px}
+  .turntable {flex-direction:column;gap:6px;padding:0;min-width:0}
+  .plinth {width:100%;max-width:130px}
+  .miniControls {width:100%;flex:none;gap:6px}
+  .dialFace {width:32px;height:32px}
+  .dialFace::before {left:15px;top:4px;height:7px}
+  #videoDock .tapeKeys button {height:29px}
+  #videoDock .tapeKeys i {width:auto;height:auto}
+  #videoDock .tapeKeys svg {width:13px;height:13px}
+  #videoDock:not(.detached) {width:min(96vw,376px)}
+}
+@media (max-width:720px) {
+  body {grid-template-rows:clamp(90px,12dvh,106px) minmax(0,1fr) 61px clamp(137px,19dvh,184px)}
+  footer {padding-block:4px 9px;gap:4px;}
+  #play {height:44px;width:44px}
+  .time {margin-top:5px}
+  header {padding-block:4px}
+}
+@media (max-height:690px) {
+  .waveBars {top:17px;height:26px}
+  .mark {height:43px;padding-bottom:21px;font-size:11px}
+  .mark.current::after {height:19px}
+  #play {width:38px;height:38px}
+  .time {margin-top:3px}
+  h1 {font-size:clamp(20px,4vw,34px);margin-top:2px}
+  .buttons button {height:36px}
+  footer {padding-block:2px 6px}
+}
+@media (min-width:721px) and (max-height:690px) {
+  body {grid-template-rows:54px minmax(0,1fr) 44px 86px;}
+}
+@media (min-width:721px) and (max-height:620px) {
+  #deck:has(#videoDock:not([hidden],.detached)) {grid-template-columns:minmax(0,1fr) min(45vw,376px)}
+  #videoDock:not(.detached) {width:100%}
+}
+@media (max-width:720px) and (max-height:690px) {
+  body {grid-template-rows:86px minmax(0,1fr) 44px 122px}
+  header {gap:2px}
+  #room button,nav button {height:32px}
+}
+@media (orientation:landscape) and (max-height:540px) {
+  body {grid-template-rows:42px minmax(0,1fr) 33px 62px}
+  #deck:has(#videoDock:not([hidden],.detached)) {
+    grid-template-columns:minmax(0,1fr) min(58vw,366px);grid-template-rows:100%;gap:6px;padding-right:8px
+  }
+  #videoDock:not(.detached) {width:100%;gap:3px}
+  .miniDeck {padding:4px;gap:6px;margin:0}
+  header,footer {gap:4px;padding:0 1.5vw;flex-wrap:nowrap}
+  header strong {font-size:16px;margin:0}
+  header strong svg {width:23px}
+  nav {order:0;width:auto}
+  header button, #room button,.views button,.actions button {height:28px;font-size:11px;padding:0 6px}
+  .views i,.actions i {display:none}
+  #theme {width:28px;height:28px}
+  footer {grid-template-columns:minmax(0,1fr) 32% auto}
+  .player {grid-column:auto;grid-row:auto}
+  .buttons {gap:6px}
+  .buttons button,#play {width:30px;height:30px}
+  .time,.meta div {gap:4px;font-size:10px}
+  #lyricsBtn {height:20px;font-size:10px}
+  .mark {height:32px;padding-bottom:16px}
+  .mark.current::after {height:14px}
+  .waveBars {top:13px;height:20px}
+  #videoDock #syncTools button,#videoDock #popVideo {height:23px}
+  #holdBanner {top:43px;max-width:38vw}
+  #countdown {left:20%;top:45%}
+}
+@media (prefers-reduced-motion:reduce) {
+  #tonearm {transition:none}
+  .rolling .vinyl {animation:none}
+}
+@media (orientation:landscape) and (max-height:378px) {
+  body { grid-template-rows:38px minmax(0,1fr) 24px 50px; }
+  #deck:has(#videoDock:not([hidden],.detached)) { grid-template-columns:minmax(0,1fr) min(55vw,350px); }
+  #deck:has(#videoDock:not([hidden],.detached)) #stage { margin-bottom:30px; }
+  #videoDock:not(.detached) #popVideo { position:absolute;bottom:2px;left:5px; }
+  #videoDock:not(.detached) #syncTools { position:absolute;display:flex;left:71px;bottom:2px;gap:3px; }
+  #videoDock:not(.detached) #syncTools button,#videoDock:not(.detached) #popVideo {padding-inline:4px;font-size:10px;}
+  .mark {height:24px;padding-bottom:10px;font-size:10px}
+  .mark.current::after {height:9px;bottom:0}
+  .waveBars {height:12px;top:12px}
+  .time {font-size:10px;margin-top:1px}
+  h1 {font-size:18px}
+  #room {padding:2px;}
+  #room button {height:26px}
 }

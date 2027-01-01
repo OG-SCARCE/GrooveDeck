@@ -742,14 +742,9 @@ function animateBeat() {
     const motor = !!moving;
     const panel = $("videoDock");
     if (panel.classList.contains("rolling") !== motor) panel.classList.toggle("rolling", motor);
-    const phase = beatAt(activeTempo, position());
-    // Decorative stereo meters follow the shared rhythm, not the audio signal.
-    for (const [id, shift] of [["meterL",0],["meterR",.12]]) {
-      const level = motor ? .28 + .42 * Math.exp(-4*((phase+shift)%1)) +
-        .24 * Math.abs(Math.sin(phase*2.6+shift*9)) : 0;
-      const cutoff = Math.round((1-level)*100) + "%";
-      if ($(id).style.getPropertyValue("--cut") !== cutoff) $(id).style.setProperty("--cut",cutoff);
-    }
+    const angle = (6 + (videoLength ? Math.min(1, position() / videoLength) * 13 : 0)).toFixed(1) + "deg";
+    if ($("tonearm").style.getPropertyValue("--angle") !== angle)
+      $("tonearm").style.setProperty("--angle", angle);
   }
   const color = getComputedStyle(document.body).getPropertyValue("--accent").trim();
   if (!moving && energy < .01 && color === lastColor) return;
@@ -830,6 +825,7 @@ window.onkeydown = (e) => {
   }
 };
 window.onresize = () => render();
+new ResizeObserver(() => render()).observe($("stage"));
 let kickTarget;
 const kickConfirm = $("kickConfirm");
 kickConfirm.onclose = () => { kickTarget = null; };
