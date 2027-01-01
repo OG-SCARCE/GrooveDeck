@@ -80,10 +80,8 @@ button {
   justify-content: center;
   font: 500 14px Arial;
   white-space: nowrap;
-  transition:
-    background 0.2s,
-    color 0.2s,
-    transform 0.2s;
+  transition: background-color .24s, color .24s, border-color .24s,
+    box-shadow .24s, transform .25s, scale .18s, opacity .2s;
 }
 button:hover,
 .on {
@@ -138,6 +136,7 @@ button svg {
   position: relative;
   touch-action: pan-y;
   overflow: clip;
+  mask-image: linear-gradient(90deg, transparent, #000 8% 92%, transparent);
   user-select: none;
   min-height: 0;
 }
@@ -146,6 +145,8 @@ button svg {
   left: 50%;
   top: 50%;
   width: var(--size);
+  backface-visibility: hidden;
+  filter: blur(.42px);
   height: auto;
   aspect-ratio: 1.095;
   display: block;
@@ -159,13 +160,10 @@ button svg {
     inset 0 0 0 2px #08090ac9,
     inset 0 0 0 3px #ffffff87,
     inset 0 0 0 5px #101118,
-    1px 1px #fff9,
-    3px 2px #111,
-    5px 2px #c8c8c9,
-    7px 3px #45454a,
-    9px 4px #b4b4b5,
-    10px 5px #27272b,
-    12px 6px #999,
+    2px 1px 1px #ccc,
+    5px 3px 1.5px #36363b,
+    9px 5px 2px #a0a0a4,
+    12px 6px 1.5px #525256,
     18px 22px 32px #0009;
   transition:
     transform 0.62s cubic-bezier(0.22, 0.72, 0.22, 1),
@@ -175,14 +173,15 @@ button svg {
     perspective(1050px) rotateZ(var(--z)) rotateY(var(--ry)) rotateX(var(--rx))
     scale(var(--s));
 }
+.case.selected { filter: none; }
 .case:hover {
-  filter: brightness(1.2);
+  filter: brightness(1.1);
 }
 .case:before {
   content: "";
   position: absolute;
   inset: 1% 92% 1% 1%;
-  background: repeating-linear-gradient(90deg, #fff7 0, #141414 1px, #333 3px);
+  background: repeating-linear-gradient(90deg, #878787 0, #424242 3px, #343434 5px, #878787 8px);
   box-shadow: 0 0 2px #fff;
   border-right: 2px solid #111;
 }
@@ -222,9 +221,9 @@ button svg {
   inset: 1%;
   border-radius: 50%;
   box-shadow:
-    0 0 0 1px #fff,
-    0 0 0 3px #222,
-    0 0 0 4px #fff9,
+    0 0 1px 1.5px #fffb,
+    0 0 1px 3px #222,
+    0 0 2px 4px #fff9,
     2px 3px 8px black;
 }
 .art {
@@ -268,19 +267,33 @@ button svg {
   overflow: hidden;
   mask-image: linear-gradient(90deg, transparent, #000 10% 90%, transparent);
 }
-#ruler:before {
-  content: "";
+.trackNumbers { position: absolute; inset: 0; }
+.waveBars {
   position: absolute;
-  inset: auto 0 12px;
-  height: 9px;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--line) 0 1px,
-    transparent 1px var(--tick)
-  );
-  background-position: center;
-  background-size: calc(2 * var(--tick)) 100%;
-  border-bottom: 1px solid var(--line);
+  top: 36px;
+  left: -50%;
+  width: 200%;
+  display: flex;
+  height: 26px;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, black 10% 90%, transparent);
+}
+.waveBars span {
+  flex: 0 0 2px;
+  background: var(--dim);
+  border-radius: 3px;
+  animation: ripple 3.6s ease-in-out infinite;
+}
+.waveBars span:nth-child(odd) { animation-duration: 2.8s; }
+.waveBars span:nth-child(3n) { animation-duration: 4.2s; }
+.playing .waveBars span { animation-duration: 1.25s; }
+@keyframes ripple {
+  0%, 100% { transform: scaleY(.52); }
+  48% { transform: scaleY(1); }
+  76% { transform: scaleY(.74); }
 }
 .mark {
   position: absolute;
@@ -288,30 +301,27 @@ button svg {
   height: 64px;
   width: var(--step);
   border: none;
-  font: 14px monospace;
+  font: 13px monospace;
   color: var(--dim);
-  padding-bottom: 26px;
-}
-.mark:after {
-  position: absolute;
-  content: "";
-  bottom: 0;
-  width: 1px;
-  height: 17px;
-  background: currentColor;
+  padding: 0 0 31px;
 }
 .mark.current {
-  color: var(--accent);
   font-weight: bold;
-}
-.current:after {
-  height: 23px;
-  width: 2px;
-}
-.mark:hover {
-  background: none;
+  font-size: 15px;
   color: var(--accent);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent);
 }
+.mark.current::after {
+  position: absolute;
+  content: "";
+  bottom: 2px;
+  height: 26px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+}
+.mark:hover { background: none; color: var(--accent); }
 footer {
   display: grid;
   grid-template-columns: 1fr 32% 1fr;
@@ -994,7 +1004,8 @@ button:disabled {
   justify-items: center;
   gap: 10px;
 }
-#screen { width: 100%; }
+#screen { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#screen #frame { min-width: 0; max-width: 100%; }
 #resync, #lyricsBtn { height: 30px; font-size: 12px; padding: 0 12px; flex: none; }
 #lockRow {
   display: flex;
@@ -1020,7 +1031,7 @@ button:disabled {
   #deck:has(#videoDock:not([hidden], .detached)) { grid-template-columns: minmax(0, 1fr) 240px; }
 }
 @media (max-width:720px) {
-  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-rows: 1fr 274px; }
+  #deck:has(#videoDock:not([hidden], .detached)) { grid-template-rows: 1fr 278px; }
   #videoDock { width: min(92vw, 260px); justify-self: center; }
   #screen #frame { width: 100%; height: 200px; }
   #lyricsBtn { font-size: 11px; padding: 0 6px; height: 26px; }
@@ -1172,4 +1183,116 @@ body.themed.light { --accent: hsl(var(--hue) 80% 30%); }
 }
 @media (prefers-reduced-motion: reduce) {
   body, .ambient { transition: none; }
+}
+
+/* Shared controls pick up the same tint as the cover. */
+body {
+  --tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  --rim: color-mix(in srgb, var(--accent) 27%, var(--line));
+}
+#room, .views, #theme, #videoDock.detached {
+  background: color-mix(in srgb, var(--panel) 68%, var(--tint));
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#room {
+  border-radius: 28px;
+  gap: 3px;
+  padding: 4px;
+  width: fit-content;
+}
+#room button {
+  border: 0;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+#invite { background: var(--tint); }
+#hostBadge {
+  font-size: 11px;
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#hostBadge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: livePulse 2.4s ease-in-out infinite;
+}
+@keyframes livePulse {
+  50% { box-shadow: 0 0 0 4px var(--tint), 0 0 10px currentColor; }
+}
+#leave { color: var(--dim); }
+#room #leave:hover { color: #ff765f; background: #ee49351a; }
+#screen {
+  position: relative;
+  isolation: isolate;
+  box-shadow: 0 12px 42px var(--tint);
+}
+#screen::before {
+  content: "";
+  position: absolute;
+  inset: -16px;
+  z-index: -1;
+  background: var(--cover, none) center / cover, var(--accent);
+  filter: blur(32px) saturate(1.5);
+  opacity: .36;
+  pointer-events: none;
+}
+#videoDock:not(.detached) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+#videoDock:not(.detached) #screen { flex: 0 0 100%; margin-bottom: 4px; }
+#videoDock:not(.detached) #syncTools { display: contents; }
+#videoDock:not(.detached) #adDelay { order: 2; }
+#videoDock:not(.detached) #resync { order: 1; }
+#videoDock #popVideo, #videoDock #syncTools button {
+  background: var(--tint);
+  border-color: var(--rim);
+  height: 30px;
+}
+#videoDock.detached {
+  padding: 5px;
+  border-radius: 20px;
+  backdrop-filter: blur(14px);
+  justify-items: center;
+}
+#videoDock.detached #popVideo { width: 100%; }
+.views .on { color: var(--accent); background: var(--tint); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) {
+  button:enabled:not(.case, .mark, .song):hover {
+    translate: 0 -2px;
+    box-shadow: 0 4px 14px var(--tint);
+    border-color: var(--accent);
+  }
+  #videoDock button:enabled:hover, #room button:enabled:hover {
+    background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+  button svg { transition: transform .27s ease; }
+  button:hover svg { transform: scale(1.12); }
+}
+button:enabled:not(.case, .mark) { transition-property: background-color, color, border-color, box-shadow, transform, scale, opacity, translate; }
+button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
+@media (max-width: 900px) {
+  #room button { padding-inline: 7px; font-size: 12px; gap: 4px; }
+  #room { gap: 1px; }
+}
+@media (max-width: 720px) {
+  #room { margin-inline: auto; }
+}
+@media (max-width: 370px) {
+  #room button { padding-inline: 5px; font-size: 11px; }
+  #hostBadge { padding-inline: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waveBars span, #hostBadge::before { animation: none; }
+  button, button svg { transition-duration: 0s !important; }
 }

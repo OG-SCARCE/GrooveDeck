@@ -349,6 +349,7 @@ function apply(s) {
   $("firstList").hidden = $("importList").hidden = !s.isHost;
   for (const id of ["play", "prev", "next", "playlist", "wave", "shelf"])
     $(id).disabled = empty;
+  $("ruler").classList.toggle("playing", s.playing && !s.held && !s.waiting);
   $("ruler").style.visibility = empty ? "hidden" : "";
 
   const added =
@@ -402,6 +403,7 @@ function apply(s) {
     $("lyrics").close();
     loaded = sourceKey;
     ambient(t);
+    $("screen").style.setProperty("--cover", t.video ? "url(" + thumbnail(t.video) + ")" : "none");
     audio.pause();
     $("unlock").hidden = true;
     videoLength = 0;
@@ -477,6 +479,42 @@ function cover(el, t) {
     : "cover";
   el.style.backgroundPosition = "center";
 }
+// Keep the waveform mounted so its rhythm survives queue and layout updates.
+const waveBars = document.createElement("div");
+waveBars.className = "waveBars";
+waveBars.setAttribute("aria-hidden", "true");
+const numbers = document.createElement("div");
+numbers.className = "trackNumbers";
+$("ruler").append(waveBars, numbers);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let rulerIndex;
+function tune(index, count, step, reset) {
+  const radius = Math.ceil($("ruler").clientWidth / 12);
+  if (waveBars.childElementCount !== 2 * radius + 1) {
+    waveBars.replaceChildren();
+    for (let x = -radius; x <= radius; x++) {
+      const bar = document.createElement("span");
+      const peak = Math.exp(-Math.abs(x) / 14);
+      bar.style.height = (5 + (6 + 15 * peak) * Math.abs(Math.cos(x * .45) * Math.cos(x * .17))) + "px";
+      bar.style.animationDelay = (-3 + x * .035) + "s";
+      bar.style.opacity = .36 + .64 * peak;
+      if (Math.abs(x) < 14) bar.style.background = "color-mix(in srgb, var(--accent) " + (100 - Math.abs(x) * 7) + "%, var(--dim))";
+      waveBars.append(bar);
+    }
+  }
+  let delta = index - rulerIndex;
+  if (Math.abs(delta) > count / 2) delta -= Math.sign(delta) * count;
+  if (!reset && delta && !reduced.matches) {
+    const shift = Math.sign(delta) * Math.min(2, Math.abs(delta)) * step;
+    for (const row of [numbers, waveBars]) {
+      row.getAnimations().forEach(animation => animation.cancel());
+      row.animate([{ transform: "translateX(" + shift + "px)" }, { transform: "translateX(0)" }],
+        { duration: 620, easing: "cubic-bezier(.22,.72,.22,1)" });
+    }
+  }
+  rulerIndex = index;
+  numbers.replaceChildren();
+}
 function render(rebuild = false) {
   const stage = $("stage"),
     ruler = $("ruler"),
@@ -484,11 +522,12 @@ function render(rebuild = false) {
     h = stage.clientHeight || $("screen").clientHeight,
     n = state.tracks.length;
   const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * 0.81),
-    step = Math.min(145, w / (w < 720 ? 5 : 10));
-  stage.style.setProperty("--size", size + "px");
+    rw = ruler.clientWidth || 1,
+    step = Math.min(145, rw / (rw < 720 ? 5 : 10));
+  // Rasterize the jewel case at higher resolution before the perspective transform.
+  stage.style.setProperty("--size", Math.round(size * 1.5) + "px");
   ruler.style.setProperty("--step", step + "px");
-  ruler.style.setProperty("--tick", step / 10 + "px");
-  ruler.replaceChildren();
+  tune(state.index, n, step, rebuild);
   $("queue").replaceChildren();
   if (rebuild) stage.replaceChildren();
   state.tracks.forEach((t, i) => {
@@ -499,6 +538,13 @@ function render(rebuild = false) {
       sign = Math.sign(d),
       art = (t.art % 3) * 50 + "% " + Math.floor(t.art / 3) * 50 + "%";
     let el = stage.children[i];
+    // A case wrapping from one end to the other must not fly across the deck.
+    if (el && Math.abs(d - Number(el.dataset.offset)) > Math.max(3, n / 2)) {
+      const replacement = el.cloneNode(true);
+      el.replaceWith(replacement);
+      el = replacement;
+      el.onclick = () => (i === state.index ? toggle() : control(i));
+    }
     if (!el) {
       el = document.createElement("button");
       el.className = "case";
@@ -509,6 +555,7 @@ function render(rebuild = false) {
       cover(el.querySelector(".disc"), t);
       stage.append(el);
     }
+    el.dataset.offset = d;
     const x = shelf ? d * 0.245 : sign * (a ? 0.755 + (a - 1) * 0.455 : 0);
     const y = shelf ? 0 : Math.sin(d * 0.7) * 0.19;
     const values = {
@@ -517,20 +564,20 @@ function render(rebuild = false) {
       z: (shelf ? 0 : d ? -10 + 5 * Math.cos(d * 1.7) : -6) + "deg",
       ry: (d ? (shelf ? -74 : -52 - a * 3) : shelf ? 0 : -12) + "deg",
       rx: (shelf ? 0 : d ? -10 * Math.sin(d) : 5) + "deg",
-      s: d ? (shelf ? 0.72 : 0.87 - a * 0.047) : 1,
+      s: (d ? (shelf ? 0.72 : Math.max(.52, .87 - a * .047)) : 1) / 1.5,
     };
     for (const [k, v] of Object.entries(values))
       el.style.setProperty("--" + k, v);
     el.style.zIndex = 100 - a;
     el.classList.toggle("selected", !a);
-    el.style.visibility = a > 6 ? "hidden" : "visible";
+    el.hidden = a > 6;
     const mark = document.createElement("button");
     mark.className = "mark" + (!a ? " current" : "");
     mark.textContent = pad(i + 1);
     mark.title = t.title;
     mark.style.left = "calc(50% + " + (d - 0.5) * step + "px)";
     mark.onclick = () => control(i);
-    ruler.append(mark);
+    if (a <= 1 + rw / (2 * step)) numbers.append(mark);
     const song = document.createElement("button");
     song.className = "song" + (!a ? " on" : "");
     song.innerHTML =
