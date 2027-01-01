@@ -42,21 +42,25 @@ async function json(url, signal) {
   if (!response.ok) throw Error("Metadata unavailable");
   return response.json();
 }
-export async function findTempo(title, author, length, signal) {
-  const details = songDetails(title, author);
-  if (!details || !Number.isFinite(length) || length <= 0) return null;
-  const [song, artist] = details.map(s => s.replace(/["\\]/g," ").trim());
-  const key = JSON.stringify([song, artist, Math.round(length)]);
-  if (cache.has(key)) return cache.get(key);
+export async function musicBrainz(url, signal) {
   // Space searches even when a listener skips through the queue rapidly.
   while (nextRequest > Date.now()) {
     await new Promise(resolve => setTimeout(resolve, nextRequest - Date.now()));
     signal.throwIfAborted();
   }
   nextRequest = Date.now() + 1200;
+  signal.throwIfAborted();
+  return json(url, signal);
+}
+export async function findTempo(title, author, length, signal) {
+  const details = songDetails(title, author);
+  if (!details || !Number.isFinite(length) || length <= 0) return null;
+  const [song, artist] = details.map(s => s.replace(/["\\]/g," ").trim());
+  const key = JSON.stringify([song, artist, Math.round(length)]);
+  if (cache.has(key)) return cache.get(key);
   const url = new URL("https://musicbrainz.org/ws/2/recording");
   url.search = new URLSearchParams({query: 'recording:"' + song + '" AND artist:"' + artist + '"', fmt: "json", limit: 5});
-  const { recordings } = await json(url, signal);
+  const { recordings } = await musicBrainz(url, signal);
   const candidates = recordings.filter(r => !r.video && clean(r.title) === clean(song) &&
     r["artist-credit"]?.some(a => clean(a.name) === clean(artist)) &&
     (!r.length || Math.abs(r.length / 1000 - length) <= 3))

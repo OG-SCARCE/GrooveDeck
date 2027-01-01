@@ -1278,3 +1278,18 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   #hostBadge::before { animation: none; }
   button, button svg { transition-duration: 0s !important; }
 }
+
+#title, #artist {
+  display: block;
+  min-width: 0;
+  overflow: clip;
+  text-overflow: clip;
+}
+#title > span, #artist > span {
+  display: block;
+  width: max-content;
+  padding-inline-end: .08em;
+}
+@media (prefers-reduced-motion: reduce) {
+  #title, #artist { overflow-x: auto; scrollbar-width: none; }
+}

@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=21" />
+  <link rel="stylesheet" href="./style.css?v=22" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -90,8 +90,8 @@
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
-      <div><b id="num"></b><span id="artist"></span><button id="lyricsBtn">Lyrics</button></div>
-      <h1 id="title"></h1>
+      <div><b id="num"></b><span id="artist" hidden><span></span></span><button id="lyricsBtn">Lyrics</button></div>
+      <h1 id="title"><span></span></h1>
     </section>
     <section class="player">
       <div class="buttons">
@@ -211,6 +211,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=21"></script>
+  <script type="module" src="./main.js?v=22"></script>
 </body>
 </html>

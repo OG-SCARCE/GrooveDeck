@@ -1,4 +1,5 @@
-import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=21";
+import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
+import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=21";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
@@ -139,10 +140,9 @@ const yt = youtube({
     $("seek").disabled = false;
   },
   metadata: (title, artist) => {
-    $("title").textContent = title;
-    $("artist").textContent = artist || "YouTube";
     titles.set(track().video, title);
     if (artist) authors.set(track().video, artist);
+    showTrack();
     refreshTempo();
   },
 });
@@ -421,10 +421,8 @@ function apply(s) {
     if (!t.video && t.src) audio.src = t.src;
     else audio.removeAttribute("src");
   }
-  $("title").textContent = titles.get(t.video) || t.title;
-  $("title").title = $("title").textContent;
+  showTrack();
   refreshTempo();
-  $("artist").textContent = authors.get(t.video)?.replace(/ - Topic$/i,"") || (s.code ? t.artist : "Demo · " + t.artist);
   $("num").textContent =
     pad(empty ? 0 : s.index + 1) + " / " + pad(s.tracks.length);
   const length = t.video ? videoLength : t.duration;
@@ -448,8 +446,33 @@ const authors = new Map(), titles = new Map(),
   requests = new Map(),
   tasks = [];
 let running = 0;
+const showTitle = scrollingText($("title"));
+const showArtist = scrollingText($("artist"));
+let currentVideo, creditRequest, matchedArtist;
+function showTrack() {
+  const t = track();
+  const title = titles.get(t.video) || t.title;
+  showTitle(title);
+  if (currentVideo !== t.video) {
+    currentVideo = t.video;
+    creditRequest?.abort();
+    creditRequest = null;
+    matchedArtist = "";
+  }
+  if (!t.video) return showArtist(state.code ? t.artist : "Demo · " + t.artist);
+  const artist = matchedArtist || artistName(title, authors.get(t.video));
+  showArtist(artist);
+  if (artist || creditRequest) return;
+  const request = creditRequest = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 14000);
+  lookupCredit(t.video, request.signal).then(name => {
+    if (!name || request.signal.aborted || currentVideo !== t.video) return;
+    matchedArtist = name;
+    showArtist(name);
+  }).catch(() => {}).finally(() => clearTimeout(timeout));
+}
 function lookup(video) {
-  if (titles.has(video)) return Promise.resolve(titles.get(video));
+  if (titles.has(video) && authors.has(video)) return Promise.resolve(titles.get(video));
   if (!requests.has(video)) {
     requests.set(
       video,
@@ -609,13 +632,13 @@ function render(rebuild = false) {
             : t.request
               ? "Request"
               : "Playlist";
-    if (t.video && t.title.startsWith("YouTube ·"))
+    if (t.video && (t.title.startsWith("YouTube ·") || !authors.has(t.video)))
       lookup(t.video).then((title) => {
         if (title && song.isConnected) {
           titleLine.textContent = pad(i + 1) + "  " + title;
           el.ariaLabel = title;
           if (track().src === t.src) {
-            $("title").title = $("title").textContent = title;
+            showTrack();
             refreshTempo();
           }
         }
