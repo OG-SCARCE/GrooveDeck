@@ -48,3 +48,31 @@ if (new URLSearchParams(location.search).has("install") &&
 if ("serviceWorker" in navigator && isSecureContext) {
   navigator.serviceWorker.register("./sw.js").catch(console.warn);
 }
+
+// Version 1.0 hides the install button on page load. Newer APKs mark
+// themselves first because they own the native update dialog.
+if (android && /\bwv\b/i.test(navigator.userAgent)) {
+  const legacy = new MutationObserver(() => {
+    if (button.style.display !== "none" || button.style.getPropertyPriority("display") !== "important") return;
+    legacy.disconnect();
+    if (window.grooveNativeUpdates) return;
+    document.getElementById("installTitle").textContent = "Update GrooveDeck";
+    guide.querySelector("p").textContent =
+      "Install this update once from your browser. Future versions download inside GrooveDeck.";
+    document.getElementById("androidGuide").hidden = true;
+    const link = document.getElementById("getApk");
+    // The old WebView delegates external HTTPS links to the system browser.
+    link.href = "https://raw.githubusercontent.com/OG-SCARCE/GrooveDeck/main/GrooveDeck.apk?v=2";
+    link.removeAttribute("download");
+    link.lastChild.textContent = " Download update";
+    document.querySelector("#apkGuide small").nextSibling.textContent =
+      "Open the file and choose Update. Keep your existing app installed.";
+    const later = document.createElement("button");
+    later.textContent = "Later";
+    later.style.marginTop = "16px";
+    later.onclick = () => guide.close();
+    guide.append(later);
+    if (!guide.open) guide.showModal();
+  });
+  legacy.observe(button, { attributes: true, attributeFilter: ["style"] });
+}
