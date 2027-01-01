@@ -42,7 +42,7 @@ export function driftCorrection() {
     stableSince = undefined;
   }
   reset();
-  function target(now, actual, expected, duration, authority = false) {
+  function target(now, actual, expected, duration, authority = false, recover = false) {
     const error = expected - actual;
     const gap = Math.abs(error);
     if (!Number.isFinite(gap) || expected >= duration || now - lastSeek < 1400) return;
@@ -51,6 +51,14 @@ export function driftCorrection() {
     if (measuring) {
       if (gap < 0.65) lead = Math.min(0.45, Math.max(0, lead + error));
       measuring = false;
+    }
+    if (recover && gap > tolerance && !attempts) {
+      // One correction on recovery. Retain the cooldown if the seek buffers.
+      lastSeek = now;
+      attempts++;
+      measuring = true;
+      samples = [];
+      return expected;
     }
     if (gap <= tolerance) {
       samples = [];

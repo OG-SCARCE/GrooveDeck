@@ -1,17 +1,17 @@
-import { roomClock } from "./sync.js?v=35";
+import { roomClock } from "./sync.js?v=40";
 import { partyDirectory } from "./parties.js?v=27";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
 import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=38";
+import { youtube, readPlaylist } from "./player.js?v=40";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=38")).createRooms(notice),
+    : (await import("./rooms.js?v=40")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -103,7 +103,7 @@ let restoringRoom = false, rejoining = false;
 function playControl() {
   if (rejoining) return { action: "join", label: "Join live playback" };
   if (state.playing && yt.isBlocked()) return { action: "unlock", label: "Play on this device" };
-  if (state.playing && ((state.held && !localStart()) || leftBehind()))
+  if (state.playing && state.held && !localStart())
     return { action: "wait", label: "Waiting for playback to resume" };
   return state.playing ? { action: "pause", label: "Pause" } : { action: "play", label: "Play" };
 }
@@ -122,7 +122,7 @@ function toggle() {
   control(state.index, !state.playing, position());
 }
 const myDelay = () => state.delays?.[state.selfIndex];
-const leftBehind = () => state.bypassed?.[state.selfIndex] && myDelay() === "ad";
+const locallyDelayed = () => ["ad","loading"].includes(myDelay());
 function reportDelay(reason) {
   if (rejoining && reason !== "rejoining") return;
   if (state.code && state.playing && track().video && state.count > 1)
@@ -171,7 +171,7 @@ const yt = youtube({
   reference: () => Math.max(0, position() + (socket.hostBias ?? 0)),
   calibrating: () => socket.calibrating,
   shared: () => !!state.code && state.count > 1,
-  hold: () => leftBehind() ? "ad" : state.held && !localStart() ? state.syncStates[state.selfIndex] : null,
+  hold: () => state.held && !localStart() && !locallyDelayed() ? state.syncStates[state.selfIndex] : null,
   reportDelay,
   notice,
   position,
@@ -412,7 +412,7 @@ function leave() {
 let startTimer;
 function scheduleResume() {
   clearTimeout(startTimer);
-  if (!state.resumeAt || leftBehind()) return;
+  if (!state.resumeAt) return;
   const left = state.resumeAt - roomNow();
   if (left <= 0) return sync();
   startTimer = setTimeout(scheduleResume, Math.ceil(left));
@@ -434,7 +434,6 @@ function apply(s) {
 
   const added =
     s.code && s.code === state.code && s.tracks.length > state.tracks.length;
-  const wasBehind = leftBehind();
   if (s.at !== state.at || s.position !== state.position) yt.resetCheck();
   state = s;
   if (added)
@@ -468,16 +467,15 @@ function apply(s) {
   $("syncTools").hidden = !s.code || !t.video;
   $("adDelay").hidden = rejoining || !s.playing || s.count < 2;
   $("adDelay").classList.toggle("readyAction", myDelay() === "ad");
-  toolLabel("adDelay", myDelay() === "ad" ? "I’m ready" : "Ad playing");
-  $("resync").disabled = !!leftBehind() || (!!s.held && !myDelay());
+  toolLabel("adDelay", myDelay() === "ad" ? "Sync now" : "Ad playing · Auto-sync when music resumes");
+  $("resync").disabled = !!s.held && !myDelay();
   toolLabel("resync", myDelay() === "error" ? "Retry player" : "Sync with room");
   const banner = $("holdBanner");
-  banner.hidden = !leftBehind() && (!s.held || !!s.resumeAt);
+  banner.hidden = !s.held || !!s.resumeAt;
   const delayed = s.delays?.flatMap((reason, i) =>
-    reason && !s.bypassed?.[i] ? [reason === "blocked" && i === s.selfIndex
+    reason && !["ad","loading"].includes(reason) && !s.bypassed?.[i] ? [reason === "blocked" && i === s.selfIndex
       ? "Autoplay blocked on this device" : s.names[i] + " — " + delayLabel(reason)] : []) || [];
-  banner.textContent = leftBehind() ? "The room can continue. Tap I’m ready after your ad to catch up."
-    : delayed.length ? "Paused · " + delayed.join(" · ") : "Aligning players…";
+  banner.textContent = delayed.length ? "Paused · " + delayed.join(" · ") : "Aligning players…";
   if (!banner.hidden && s.isHost)
     s.names.forEach((name, i) => {
       if (canContinue(i) && s.delays[i]) banner.append(continueButton(i, name));
@@ -516,8 +514,7 @@ function apply(s) {
     lastIndex = s.index;
   }
   scheduleResume();
-  if (wasBehind && !leftBehind() && s.playing && !s.held && s.bypassed?.[s.selfIndex]) yt.resync();
-  else sync();
+  sync();
   renderPlay();
   if (rejoining && s.count > 1 && s.syncStates?.[s.selfIndex] !== "rejoining")
     reportDelay("rejoining");
@@ -815,7 +812,7 @@ function animateBeat() {
   if (now - lastDraw < 25 || !width) return;
   lastDraw = now;
   const moving = !reduced.matches && !rejoining && state.playing && ((!state.waiting && !state.held) || localStart()) &&
-    !leftBehind() && (track().video || (!audio.paused && audio.readyState >= 3));
+    !locallyDelayed() && (track().video || (!audio.paused && audio.readyState >= 3));
   const spinning = !!moving && (!track().video || yt.isPlaying());
   $("queue").classList.toggle("rolling", spinning);
   if (!$("videoDock").hidden && !yt.detached()) {
@@ -921,12 +918,13 @@ function delayLabel(reason) {
   return ({
     idle: "No track", paused: "Paused", solo: "Playing", synced: "Synced",
     syncing: "Syncing…", aligning: "Aligning…", ready: "Ready",
-    ad: "Not ready · Ad playing", loading: "Not ready · Buffering",
+    ad: "Ad playing · Room continuing", loading: "Buffering · Room continuing",
     rejoining: "Waiting to join playback", blocked: "Autoplay blocked", error: "Not ready · Player error",
   })[reason] || "Connecting…";
 }
 function canContinue(i) {
   return state.isHost && state.held && !state.resumeAt && i > 0 &&
+    !["ad","loading","rejoining"].includes(state.syncStates[i]) &&
     state.kickIds?.[i - 1] && !state.bypassed?.[i] && state.syncStates[i] !== "ready";
 }
 function continueButton(i, name) {
@@ -1311,8 +1309,8 @@ setInterval(() => {
 }, 500);
 $("popVideo").onclick = () => yt.popOut();
 $("adDelay").onclick = () => {
-  yt.resetCheck();
-  reportDelay(leftBehind() ? "catchup" : myDelay() === "ad" ? "aligning" : "ad");
+  if (myDelay() === "ad") yt.resync();
+  else yt.markAd();
 };
 $("resync").onclick = () => {
   if (!reduced.matches) $("resync").querySelector("svg").animate(

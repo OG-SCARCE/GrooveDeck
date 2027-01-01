@@ -1,4 +1,4 @@
-import { driftCorrection, tolerance } from "./sync.js?v=35";
+import { driftCorrection, tolerance } from "./sync.js?v=40";
 const apis = new WeakMap();
 function loadAPI(view = window) {
   if (view.YT?.Player) return Promise.resolve(view.YT);
@@ -153,11 +153,11 @@ export function youtube({
     blocked = false,
     requested = false,
     failed = false;
-  let lastTime, stalledAt, lastReport, lastSent, lastSeek = 0;
+  let lastTime, stalledAt, lastReport, lastSent, interruption, lastSeek = 0;
   const drift = driftCorrection();
   function resetCheck() {
     drift.reset();
-    lastTime = stalledAt = lastReport = undefined;
+    lastTime = stalledAt = lastReport = interruption = undefined;
     lastSeek = 0;
   }
   function report(reason) {
@@ -205,33 +205,54 @@ export function youtube({
     const id = player.getVideoData?.()?.video_id;
     return !id || id === selected;
   }
+  function markAd() {
+    if (!playing() || !shared() || rejoining()) return;
+    interruption = "ad";
+    lastTime = undefined;
+    report("ad");
+  }
   function check() {
     if (rejoining()) return;
-    if (!shared() || !playing() || calibrating()) return resetCheck();
+    if (!shared() || !playing()) return resetCheck();
+    if (calibrating()) return;
     const delay = hold();
-    if (delay === "ad") return;
     if (failed) return report("error");
     if (blocked) return report("blocked");
-    const now = Date.now();
     if (finished) return;
-    const available = ready && !switching;
+    const now = Date.now();
+    const available = ready && !switching && currentVideo();
     const status = available ? player.getPlayerState() : -1;
-    if (delay && delay !== "loading" && delay !== "blocked") {
+    if (delay && delay !== "loading" && delay !== "blocked" && delay !== "ad") {
       lastTime = stalledAt = undefined;
       if (available) prepare(status, delay);
       return;
     }
-    const time = available ? player.getCurrentTime() : 0;
-    const moving = status === 1 && lastTime !== undefined && time > lastTime + 0.05;
+    // The iframe has no ad-ended event. Only a progressing playhead on
+    // the selected song is evidence that we can catch up.
+    const time = available ? player.getCurrentTime() : undefined;
+    const moving = status === 1 && Number.isFinite(time) && lastTime !== undefined && time > lastTime + 0.05;
     lastTime = time;
-    if (moving) {
-      stalledAt = now;
-      if (delay) report("aligning");
-      else report(Math.abs(time - reference()) <= (authority() ? 1.2 : tolerance) ? "synced" : "syncing");
-    } else {
+    if (!moving) {
       stalledAt ??= now;
-      if (!delay && now - stalledAt >= 2000) report("loading");
+      if (now - stalledAt >= 1000) {
+        interruption ??= "loading";
+        report(interruption);
+      }
+      return;
     }
+    stalledAt = now;
+    if (delay && !interruption) return report("aligning");
+    const target = reference();
+    if (interruption) {
+      interruption = undefined;
+      requested = true;
+      if (!waiting() && !delay) {
+        const seek = drift.target(performance.now(), time, target, player.getDuration(), false, true);
+        if (seek !== undefined) player.seekTo(seek, true);
+      }
+      return report(delay ? "aligning" : "syncing");
+    }
+    report(Math.abs(time - target) <= (authority() ? 1.2 : tolerance) ? "synced" : "syncing");
   }
   function joinLive() {
     if (!rejoining() || !playing()) return;
@@ -277,6 +298,8 @@ export function youtube({
       return prepare(status, delay);
     }
     if (blocked || status === 3) return;
+    if (interruption && (status === 1 || requested || interruption === "ad")) return;
+    if (status === 1 && !currentVideo()) return;
     if (!delay && status === 1 && waiting()) {
       started();
       return;
@@ -394,7 +417,7 @@ export function youtube({
               if (!playing()) change(true, player.getCurrentTime());
               else sync();
             }
-            if (e.data === 2 && !rejoining() && playing() && requested && !blocked && !hold()) {
+            if (e.data === 2 && !interruption && !rejoining() && playing() && requested && !blocked && !hold()) {
               requested = false;
               change(false, player.getCurrentTime());
             }
@@ -423,14 +446,18 @@ export function youtube({
     if (switching) return select(selected, true);
     blocked = requested = finished = false;
     drift.reset();
+    if (interruption) {
+      interruption = undefined;
+      report("syncing");
+    }
     if (!waiting() && reference() < player.getDuration()) player.seekTo(reference(), true);
     sync();
   }
   function isPlaying() {
     return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
   }
-  const playhead = () => isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
-  return { joinLive, unlock, isBlocked: () => blocked, tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
+  const playhead = () => !interruption && isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
+  return { markAd, joinLive, unlock, isBlocked: () => blocked, tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.
