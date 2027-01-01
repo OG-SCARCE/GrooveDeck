@@ -217,6 +217,7 @@ button svg {
   );
 }
 .disc {
+  overflow: hidden;
   position: absolute;
   inset: 1%;
   border-radius: 50%;
@@ -462,6 +463,8 @@ h2 {
   height: 100%;
 }
 @media (prefers-reduced-motion: no-preference) {
+  #stage .case.selected .discCover { animation: spinVinyl 10s linear infinite paused; }
+  #stage.rolling .case.selected .discCover { animation-play-state: running; }
   #queue .song.on .discCover { animation: spinVinyl 6s linear infinite paused; }
   #queue.rolling .song.on .discCover { animation-play-state: running; }
 }

@@ -515,9 +515,7 @@ function cover(el, t) {
     "url(" + thumbnail(t.video) + ")";
   // YouTube pads 16:9 artwork inside a 4:3 hqdefault image. Crop the
   // padding at both edges of the disc without stretching the artwork.
-  el.style.backgroundSize = el.classList.contains("disc") || el.classList.contains("discCover")
-    ? "auto 135%"
-    : "cover";
+  el.style.backgroundSize = "auto 135%";
   el.style.backgroundPosition = "center";
 }
 // Keep the waveform mounted so its rhythm survives queue and layout updates.
@@ -578,10 +576,10 @@ function render(rebuild = false) {
       el = document.createElement("button");
       el.className = "case";
       el.ariaLabel = t.title;
-      el.innerHTML = '<div class="tray"><div class="disc art"></div></div>';
+      el.innerHTML = '<div class="tray"><div class="disc"><span class="art discCover"></span></div></div>';
       el.style.setProperty("--art", art);
       el.onclick = () => (i === state.index ? toggle() : control(i));
-      cover(el.querySelector(".disc"), t);
+      cover(el.querySelector(".discCover"), t);
       stage.append(el);
     }
     el.dataset.offset = d;
@@ -739,10 +737,9 @@ function animateBeat() {
   lastDraw = now;
   const moving = !reduced.matches && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !leftBehind() && (track().video || (!audio.paused && audio.readyState >= 3));
-  if (modal.open && !$("queue").hidden) {
-    const spinning = !!moving && (!track().video || yt.isPlaying());
-    $("queue").classList.toggle("rolling", spinning);
-  }
+  const spinning = !!moving && (!track().video || yt.isPlaying());
+  $("stage").classList.toggle("rolling", spinning);
+  $("queue").classList.toggle("rolling", spinning);
   if (!$("videoDock").hidden && !yt.detached()) {
     const motor = !!moving;
     const panel = $("videoDock");
