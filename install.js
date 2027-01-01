@@ -62,8 +62,9 @@ if (android && /\bwv\b/i.test(navigator.userAgent)) {
     document.getElementById("androidGuide").hidden = true;
     const link = document.getElementById("getApk");
     // The old WebView delegates external HTTPS links to the system browser.
-    link.href = "https://raw.githubusercontent.com/OG-SCARCE/GrooveDeck/main/GrooveDeck.apk?v=2";
+    link.href = "https://raw.githubusercontent.com/OG-SCARCE/GrooveDeck/5e82370e9931b59569d8d4d7a4258d0cd6a65c61/GrooveDeck.apk";
     link.removeAttribute("download");
+    document.querySelector("#apkGuide small").textContent = "Android 8.0+ · 3.6 MB · Version 1.1";
     link.lastChild.textContent = " Download update";
     document.querySelector("#apkGuide small").nextSibling.textContent =
       "Open the file and choose Update. Keep your existing app installed.";
