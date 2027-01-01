@@ -1,12 +1,18 @@
+import { cleanName, cleanParty, cleanSong } from "./names.js?v=26";
 // A temporary PeerJS directory runs in an open host tab. Keep it separate
 // from the playback peers so losing the directory never ends a room.
-const address = "groovedeck-open-parties-v1";
+const address = "groovedeck-open-parties-v2";
 const heartbeat = 5000;
 
 function summary(entry) {
   if (!entry || typeof entry.code !== "string" || !/^[A-F0-9]{8}$/.test(entry.code) ||
       !Number.isInteger(entry.count) || entry.count < 1 || entry.count >= 8) return null;
-  return { code: entry.code, count: entry.count, playing: !!entry.playing };
+  return {
+    code: entry.code, count: entry.count, playing: !!entry.playing,
+    partyName: cleanParty(entry.partyName) || "Listening party",
+    hostName: cleanName(entry.hostName) || "Listener",
+    song: cleanSong(entry.song), hasTrack: !!entry.hasTrack,
+  };
 }
 
 function serve(peer, ownParty) {
@@ -132,11 +138,24 @@ function connectDirectory(initialParty, render) {
 }
 
 export function partyDirectory(socket) {
-  let listing;
+  let listing, lastCredit;
   return {
-    publish(state) {
-      if (!socket.peerRoom) return;
-      const party = state.isHost && !state.locked && summary(state);
+    publish(state, title) {
+      const track = state.tracks?.[state.index];
+      const song = track ? cleanSong(title || track.title) : "";
+      if (!socket.peerRoom) {
+        if (state.isHost && song && track.trackId && song !== track.title &&
+            lastCredit !== track.trackId + song) {
+          lastCredit = track.trackId + song;
+          socket.emit("songTitle", { id: track.trackId, song });
+        }
+        return;
+      }
+      const party = state.isHost && !state.locked && summary({
+        code: state.code, count: state.count, playing: state.playing && !state.held,
+        partyName: state.partyName, hostName: state.names?.[0] || state.name,
+        song, hasTrack: !!track
+      });
       if (!party) {
         listing?.stop();
         listing = null;

@@ -407,6 +407,7 @@ h2 {
   margin: 3px 0 24px;
   letter-spacing: -1px;
 }
+#partyName,
 #displayName,
 #code {
   display: block;
@@ -1481,7 +1482,13 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 #publicHint,#partyStatus {font-size:13px;color:var(--dim);line-height:1.5}
 #partyStatus:empty {display:none}
 #partyList {max-height:30dvh;overflow:auto;margin-top:10px}
-.partyRow {width:100%;padding:0 10px;border-radius:10px;height:45px;margin-bottom:5px;gap:6px;font-size:12px}
-.partyRow b {font:600 11px Arial;color:var(--accent)}
-.partyRow span {color:var(--ink);margin-right:auto}
-@media(max-width:360px){.partyRow{padding-inline:5px;font-size:11px}}
+.partyRow {
+  width:100%; height:auto; padding:13px 12px; margin-bottom:7px;
+  border-radius:13px; gap:12px; text-align:left; white-space:normal;
+}
+.partyInfo { display:grid; gap:5px; min-width:0; overflow-wrap:anywhere; }
+.partyInfo bdi { font-size:16px; letter-spacing:-.35px; font-weight:700; }
+.partyInfo small { color:var(--dim); font-size:12px; }
+.partySong { font-size:12px; line-height:1.4; color:var(--dim); }
+.partySong.live { color:var(--accent); }
+.joinParty { color:var(--accent); white-space:nowrap; font-size:13px; }

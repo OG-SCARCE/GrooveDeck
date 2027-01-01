@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=25" />
+  <link rel="stylesheet" href="./style.css?v=26" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -179,6 +179,9 @@
         <input id="displayName" required maxlength="24" autocomplete="nickname"
           placeholder="Name shown in the room" />
       </label>
+      <label id="partyField" hidden>Party name
+        <input id="partyName" disabled required maxlength="48" autocomplete="off" placeholder="Midnight mixtape" />
+      </label>
       <label id="codeField"
         >Room code or invite link<input
           id="code"
@@ -187,7 +190,7 @@
           placeholder="Enter room code" /></label
       ><button id="enterRoom" class="primary">Join room</button>
     </form>
-    <p id="publicHint" hidden>Unlocked rooms appear in Open parties. Lock the room from the listener list to hide it.</p>
+    <p id="publicHint" hidden>Open parties shows the party name, host and current song. Lock the room from the listener list to hide it.</p>
     <section id="parties" hidden aria-labelledby="partyHeading">
       <div class="partyHeading"><h3 id="partyHeading">Open parties</h3><button id="refreshParties">Refresh</button></div>
       <p id="partyStatus" role="status"></p>
@@ -251,6 +254,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=25"></script>
+  <script type="module" src="./main.js?v=26"></script>
 </body>
 </html>

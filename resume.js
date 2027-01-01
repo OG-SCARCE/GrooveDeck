@@ -21,6 +21,7 @@ export function remember(s) {
     key,
     JSON.stringify({
       code: s.code,
+      partyName: s.partyName,
       name: s.name,
       memberKey: s.memberKey,
       revision: s.revision,

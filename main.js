@@ -1,16 +1,16 @@
-import { partyDirectory } from "./parties.js?v=25";
+import { partyDirectory } from "./parties.js?v=26";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
 import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=21";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=26";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
 import { youtube, readPlaylist } from "./player.js?v=23";
-import { cleanName } from "./names.js";
+import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=21")).createRooms(notice),
+    : (await import("./rooms.js?v=26")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -301,13 +301,13 @@ socket.on("state", (s) => {
   }
   apply(s);
 });
-function enter(code, create, name) {
+function enter(code, create, name, partyName) {
   if (!socket.connected) {
     return notice("Waiting for connection");
   }
   socket
     .timeout(5000)
-    .emit("enter", { code, create, name, index: state.index }, (err, msg) => {
+    .emit("enter", { code, create, name, partyName, index: state.index }, (err, msg) => {
       if (err || msg) {
         if (modal.open) $("error").textContent = msg || "Connection timed out";
         else notice(msg || "Connection timed out");
@@ -346,7 +346,6 @@ function updateCountdown() {
   startTimer = setTimeout(updateCountdown, Math.max(1, left - (n - 1) * 1000));
 }
 function apply(s) {
-  directory.publish(s);
   if (!s.code) closePoll();
   const empty = !s.tracks.length;
   $("empty").hidden = !empty;
@@ -455,6 +454,7 @@ let currentVideo, creditRequest, matchedArtist;
 function showTrack() {
   const t = track();
   const title = titles.get(t.video) || t.title;
+  directory.publish(state, title);
   showTitle(title);
   if (currentVideo !== t.video) {
     currentVideo = t.video;
@@ -859,6 +859,7 @@ function continueButton(i, name) {
   return button;
 }
 function renderListeners() {
+  $("listenerTitle").textContent = state.partyName || "Listening now";
   $("lockRoom").hidden = !state.isHost;
   $("lockRoom").textContent = state.locked ? "Unlock room" : "Lock room";
   $("lockStatus").textContent = state.locked ? "Room locked" : "Room open";
@@ -917,20 +918,32 @@ function browseParties() {
   stopBrowsing?.();
   $("partyList").replaceChildren();
   $("partyStatus").textContent = "Looking for open rooms…";
+  let previous;
   stopBrowsing = directory.browse((rooms, message) => {
     if (!modal.open || $("parties").hidden) return;
     $("partyStatus").textContent = message || (rooms.length ? "" : "No open parties right now.");
-    $("partyList").replaceChildren(...rooms.map(({code, count, playing}) => {
+    const signature = JSON.stringify(rooms);
+    if (previous === signature) return;
+    previous = signature;
+    $("partyList").replaceChildren(...rooms.map(({code, partyName, hostName, count, playing, song, hasTrack}) => {
       const button = document.createElement("button");
       button.className = "partyRow";
-      const label = document.createElement("span");
-      const tag = document.createElement("b");
-      tag.textContent = playing ? "Playing" : "Open";
-      label.textContent = code + " · " + count + " listening";
-      button.append(tag, label, "Join ↗");
+      button.innerHTML = '<span class="partyInfo"><bdi></bdi><small></small><span class="partySong"></span></span><span class="joinParty">Join ↗</span>';
+      const info = button.firstElementChild;
+      info.firstElementChild.textContent = partyName || "Listening party";
+      info.children[1].textContent = "Hosted by " + (hostName || "Listener") + " · " + count + " listening";
+      const songLine = info.lastElementChild;
+      songLine.classList.toggle("live", !!playing);
+      songLine.textContent = !hasTrack ? "Waiting for a song" :
+        (playing ? "Playing · " : "Paused · ") + (song || "Loading title…");
       button.onclick = () => {
-        $("code").value = code;
-        $("form").requestSubmit();
+        const name = cleanName($("displayName").value);
+        if (!name) {
+          $("error").textContent = "Enter your name to join.";
+          $("displayName").focus();
+          return;
+        }
+        enter(code, false, name);
       };
       return button;
     }));
@@ -943,6 +956,8 @@ function open(join, create = false) {
   $("heading").textContent = join ? title : "Playlist";
   $("enterRoom").textContent = title;
   $("codeField").hidden = $("code").disabled = create;
+  $("partyField").hidden = $("partyName").disabled = !create;
+  if (create) $("partyName").value = "";
   $("form").hidden = !join;
   $("queue").hidden = $("queueAdd").hidden = join;
   $("error").textContent = "";
@@ -965,7 +980,13 @@ $("form").onsubmit = (e) => {
   }
   const create = $("code").disabled;
   const code = create ? null : $("code").value.trim().split("room=").pop().toUpperCase();
-  enter(code, create, name);
+  const partyName = create ? cleanParty($("partyName").value) : undefined;
+  if (create && !partyName) {
+    $("error").textContent = "Enter a party name.";
+    $("partyName").focus();
+    return;
+  }
+  enter(code, create, name, partyName);
 };
 $("create").onclick = () => open(true, true);
 $("leave").onclick = leave;

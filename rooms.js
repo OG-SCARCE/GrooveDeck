@@ -10,7 +10,7 @@ async function ownerId(key) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
-import { cleanName } from "./names.js";
+import { cleanName, cleanParty } from "./names.js?v=26";
 import { videoTrack, insertion } from "./videos.js?v=13";
 import { catalog } from "./catalog.js";
 
@@ -283,6 +283,7 @@ export function createRooms(notice) {
       return cb(null, "Check the 8-character room code.");
     room = {
       code,
+      partyName: cleanParty(data.restore?.partyName || data.partyName) || "Listening party",
       index: 0,
       position: 0,
       at: Date.now(),
