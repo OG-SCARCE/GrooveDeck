@@ -1,3 +1,4 @@
+import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=14";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
 import { youtube, readPlaylist } from "./player.js?v=17";
@@ -400,6 +401,7 @@ function apply(s) {
   if (loaded !== sourceKey) {
     $("lyrics").close();
     loaded = sourceKey;
+    ambient(t);
     audio.pause();
     $("unlock").hidden = true;
     videoLength = 0;
@@ -467,7 +469,7 @@ async function pump() {
 function cover(el, t) {
   if (!t.video) return;
   el.style.backgroundImage =
-    "url(https://i.ytimg.com/vi/" + t.video + "/hqdefault.jpg)";
+    "url(" + thumbnail(t.video) + ")";
   // YouTube pads 16:9 artwork inside a 4:3 hqdefault image. Crop the
   // padding at both edges of the disc without stretching the artwork.
   el.style.backgroundSize = el.classList.contains("disc")
@@ -520,6 +522,7 @@ function render(rebuild = false) {
     for (const [k, v] of Object.entries(values))
       el.style.setProperty("--" + k, v);
     el.style.zIndex = 100 - a;
+    el.classList.toggle("selected", !a);
     el.style.visibility = a > 6 ? "hidden" : "visible";
     const mark = document.createElement("button");
     mark.className = "mark" + (!a ? " current" : "");

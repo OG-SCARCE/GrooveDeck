@@ -378,7 +378,7 @@ h1 {
   border-radius: 8px;
   background: linear-gradient(
     to right,
-    var(--ink) var(--p),
+    var(--progress, var(--ink)) var(--p),
     var(--line) var(--p)
   );
 }
@@ -1126,4 +1126,50 @@ button:disabled {
   #videoDock.detached { top: 0; }
   #videoDock.detached #syncTools { flex-wrap: nowrap; }
   body:has(#videoDock:not([hidden], .detached)) { min-height: 900px; }
+}
+
+/* Keep the artwork behind the existing controls and out of the layout. */
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ff582b;
+}
+body { isolation: isolate; transition: --accent 1.2s ease; }
+body.themed {
+  --accent: hsl(var(--hue) 88% 70%);
+  --progress: var(--accent);
+}
+body.themed.light { --accent: hsl(var(--hue) 80% 30%); }
+.ambient {
+  position: fixed;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  filter: blur(6vmax) saturate(1.65);
+  mask-image: radial-gradient(ellipse, black 15%, #0003 68%, transparent 85%);
+}
+.ambient.active { opacity: .27; }
+.light .ambient.active { opacity: .17; }
+.themed .case.selected::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 34px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.themed #play:hover { background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .ambient.active { animation: drift 22s ease-in-out infinite alternate; }
+  @keyframes drift {
+    from { transform: translate(-3%, 1%) scale(1.03); }
+    to { transform: translate(3%, -2%) scale(1.14); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body, .ambient { transition: none; }
 }
