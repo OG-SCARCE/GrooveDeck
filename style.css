@@ -1512,11 +1512,11 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 #autoPop:hover {border-color:var(--led)}
 #autoPop[aria-pressed=true] {background:var(--led);color:#171717;border-color:transparent}
 
-/* Transport tools share two rows beneath the volume dial. */
-#videoDock:not(.detached) .miniControls {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+/* Keep the three controls in one row beneath the volume dial. */
+#videoDock:not(.detached) .miniControls {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 3px}
 #videoDock:not(.detached) .popTools {display:contents}
 #volumeDial {grid-column:1/-1}
-#videoDock:not(.detached) .miniControls #resync {grid-column:1/-1}
+#videoDock:not(.detached) .miniControls:has(#syncTools[hidden]) {grid-template-columns:repeat(2,minmax(0,1fr))}
 #videoDock:not(.detached) .miniControls button:is(#autoPop,#popVideo,#resync) {
   display:grid;place-items:center;width:100%;height:29px;min-width:0;padding:0;border-radius:9px;
   background:#ffffff0a;border:1px solid #ffffff24;color:#eee;
