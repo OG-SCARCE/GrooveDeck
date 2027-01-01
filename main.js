@@ -1,17 +1,17 @@
-import { roomClock } from "./sync.js?v=32";
+import { roomClock } from "./sync.js?v=35";
 import { partyDirectory } from "./parties.js?v=27";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
 import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=26";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=34";
+import { youtube, readPlaylist } from "./player.js?v=35";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=33")).createRooms(notice),
+    : (await import("./rooms.js?v=35")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -120,6 +120,8 @@ function videoLayout() {
 }
 const yt = youtube({
   layout: videoLayout,
+  authority: () => socket.peerRoom && state.isHost,
+  reference: () => Math.max(0, position() + (socket.hostBias ?? 0)),
   calibrating: () => socket.calibrating,
   shared: () => !!state.code && state.count > 1,
   hold: () => leftBehind() ? "ad" : state.held && !localStart() ? state.syncStates[state.selfIndex] : null,
@@ -150,6 +152,7 @@ const yt = youtube({
     refreshTempo();
   },
 });
+if (socket.peerRoom) socket.on("playhead", () => yt.playhead());
 function sync() {
   if (track().video) return yt.sync();
   if (audio.readyState && Math.abs(audio.currentTime - position()) > 0.27)
@@ -188,7 +191,16 @@ function clock() {
 setInterval(() => {
   if (socket.connected) clock();
 }, 3000);
+const autoPop = $("autoPop");
+try { autoPop.setAttribute("aria-pressed", String(localStorage.getItem("gd-auto-pop") === "on")); } catch {}
+autoPop.onclick = () => {
+  const enabled = autoPop.getAttribute("aria-pressed") !== "true";
+  autoPop.setAttribute("aria-pressed", String(enabled));
+  try { localStorage.setItem("gd-auto-pop", enabled ? "on" : "off"); } catch {}
+  notice(enabled ? "Auto pop-out on · Allow pop-ups for this site when prompted." : "Auto pop-out off");
+};
 document.addEventListener("visibilitychange", () => {
+  yt.tabChanged(autoPop.getAttribute("aria-pressed") === "true");
   if (!document.hidden && state.code && socket.connected) {
     clock();
     sync();

@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=30" />
+  <link rel="stylesheet" href="./style.css?v=35" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -109,7 +109,10 @@
               <span class="dialFace"></span><span>VOL</span>
               <input type="range" id="tapeVolume" min="0" max="100" value="100" aria-label="My volume">
             </label>
-            <button id="popVideo" title="Move YouTube to a separate window">Pop out ↗</button>
+            <div class="popTools">
+              <button id="popVideo" title="Move YouTube to a separate window">Pop out ↗</button>
+              <button id="autoPop" aria-pressed="false" aria-label="Auto pop out on tab switch" title="Pop out on tab switch and dock on return">Auto</button>
+            </div>
             <div id="syncTools" hidden>
               <button id="resync">Sync with room</button>
               <button id="adDelay">Ad playing</button>
@@ -252,6 +255,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=34"></script>
+  <script type="module" src="./main.js?v=35"></script>
 </body>
 </html>

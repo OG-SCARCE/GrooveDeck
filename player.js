@@ -1,4 +1,4 @@
-import { driftCorrection, tolerance } from "./sync.js?v=32";
+import { driftCorrection, tolerance } from "./sync.js?v=35";
 const apis = new WeakMap();
 function loadAPI(view = window) {
   if (view.YT?.Player) return Promise.resolve(view.YT);
@@ -32,6 +32,8 @@ export function youtube({
   hold,
   reportDelay,
   position,
+  reference = position,
+  authority = () => false,
   playing,
   waiting,
   started,
@@ -43,6 +45,7 @@ export function youtube({
 }) {
   const screen = document.getElementById("screen");
   let external, pending, openingTimer, selected, localVolume;
+  let automatic = false, popupBlocked = false;
   function setVolume(value) {
     localVolume = Math.max(0, Math.min(100, value));
     if (!ready || failed) return;
@@ -56,20 +59,35 @@ export function youtube({
   function closeWindow() {
     clearTimeout(openingTimer);
     const target = external || pending;
+    automatic = false;
     external = pending = null;
     target?.close();
   }
   function dock() {
     if (!external && !pending) return;
+    const moved = !!external;
     closeWindow();
-    select(selected, true);
+    if (moved) select(selected, true);
     layout();
   }
-  function popOut() {
+  function tabChanged(enabled) {
+    if (document.hidden) {
+      if (enabled && !external && !pending && isPlaying() && playing() && !hold()) popOut(true);
+    } else {
+      if (automatic) dock();
+      if (popupBlocked) notice("Auto pop-out blocked. Allow pop-ups for GrooveDeck or use Pop out.");
+      popupBlocked = false;
+    }
+  }
+  function popOut(auto = false) {
     if (external || pending) return dock();
     const view = window.open("./watch.html", "_blank",
       "popup=yes,width=400,height=240,resizable=yes");
-    if (!view) return notice("Allow pop-ups to move the YouTube player.");
+    if (!view) {
+      if (auto) { popupBlocked = true; return; }
+      return notice("Allow pop-ups to move the YouTube player.");
+    }
+    automatic = auto;
     pending = view;
     openingTimer = setTimeout(() => {
       if (pending === view) {
@@ -78,9 +96,16 @@ export function youtube({
       }
     }, 8000);
   }
-  function connectWindow(event) {
+  async function connectWindow(event) {
     if (!pending || event.source !== pending || event.origin !== location.origin ||
         event.data !== "groovedeck-player-ready") return;
+    // Keep the original player alive until the new window has its API.
+    const view = pending;
+    try { await loadAPI(view); } catch {
+      if (pending === view) { closeWindow(); notice("Player window unavailable."); }
+      return;
+    }
+    if (pending !== view || view.closed) return;
     clearTimeout(openingTimer);
     external = pending;
     pending = null;
@@ -173,7 +198,7 @@ export function youtube({
     if (moving) {
       stalledAt = now;
       if (delay) report("aligning");
-      else report(Math.abs(time - position()) <= tolerance ? "synced" : "syncing");
+      else report(Math.abs(time - reference()) <= (authority() ? 1.2 : tolerance) ? "synced" : "syncing");
     } else {
       stalledAt ??= now;
       if (!delay && now - stalledAt >= 2000) report("loading");
@@ -211,14 +236,14 @@ export function youtube({
       started();
       return;
     }
-    const target = position();
+    const target = reference();
     if (status !== 1 && !requested) {
       requested = true;
       player.playVideo();
     }
     if (!delay && status === 1) {
       const actual = player.getCurrentTime();
-      const seek = shared() ? drift.target(performance.now(), actual, target, length)
+      const seek = shared() ? drift.target(performance.now(), actual, target, length, authority())
         : Math.abs(actual - target) > 0.8 && target < length ? target : undefined;
       if (seek !== undefined) player.seekTo(seek, true);
     }
@@ -267,7 +292,11 @@ export function youtube({
             if (token !== version) return;
             ready = true;
             if (localVolume !== undefined) setVolume(localVolume);
-            sync();
+            // Start a replacement window at the live playhead, never at zero.
+            if (playing() && !hold() && !calibrating() && reference() > 0.2 && player.loadVideoById) {
+              switching = true;
+              player.loadVideoById(id, reference());
+            } else sync();
           },
           onAutoplayBlocked: () => {
             if (token === version) {
@@ -327,13 +356,14 @@ export function youtube({
     if (switching) return select(selected, true);
     blocked = requested = finished = false;
     drift.reset();
-    if (!waiting() && position() < player.getDuration()) player.seekTo(position(), true);
+    if (!waiting() && reference() < player.getDuration()) player.seekTo(reference(), true);
     sync();
   }
   function isPlaying() {
     return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
   }
-  return { sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, detached: () => !!external };
+  const playhead = () => isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
+  return { tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.

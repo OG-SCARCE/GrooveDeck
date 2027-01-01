@@ -1,4 +1,4 @@
-import { roomClock } from "./sync.js?v=32";
+import { roomClock, hostReference } from "./sync.js?v=35";
 import { setTempo } from "./tempo.js?v=21";
 import { readiness } from "./readiness.js?v=33";
 import { playbackPoll } from "./polls.js";
@@ -22,6 +22,7 @@ export function createRooms(notice) {
     clients = new Set(),
     kicked = new Set(),
     tracks = [];
+  let reference = hostReference();
   let myName,
     memberKey,
     peer,
@@ -107,6 +108,9 @@ export function createRooms(notice) {
       s.at !== activeState?.at
     )
       endedIndex = -1;
+    if (activeState?.at !== s.at || !s.playing || s.waiting ||
+        activeState?.index !== s.index || activeState?.position !== s.position)
+      reference = hostReference();
     activeState = s;
     handlers.state({
       ...s,
@@ -262,7 +266,11 @@ export function createRooms(notice) {
       if (m.readiness) readinessState.report(c, m.readiness, room, tracks[room.index]);
       if (m.control) polls.ask(c, m.control, room, tracks);
       if (m.vote) polls.vote(c, m.vote, room, tracks);
-      if (m.clock) send(c, { now: Date.now(), clockId: m.clockId });
+      if (m.clock) {
+        const now = Date.now();
+        const time = room.playing && !room.waiting ? handlers.playhead?.() : undefined;
+        send(c, { now, clockId: m.clockId, time, at: room.at, trackId: tracks[room.index]?.trackId });
+      }
       if (m.video && !Array.isArray(m.video)) addVideo(m.video, undefined, c.displayName, c.owner);
     });
     const drop = () => {
@@ -525,6 +533,10 @@ export function createRooms(notice) {
       if (Number.isFinite(m.now) && sent !== undefined &&
           (m.clockId === sequence || m.clockId === undefined)) {
         clockOffset = sample(sent, m.now) ?? clockOffset;
+        const s = activeState;
+        if (s?.playing && !s.waiting && s.at === m.at && m.trackId === tracks[s.index]?.trackId &&
+            Number.isFinite(m.time) && Date.now() - sent < 1000)
+          reference(Date.now(), m.time - s.position - (m.now - s.at) / 1000);
         sent = undefined;
         // Gather a few quick samples before relying on a busy join-time reply.
         if (sequence < 3) probe();
@@ -637,6 +649,7 @@ export function createRooms(notice) {
       }
     },
     get calibrating() { return !!host && !handoff && Date.now() < calibratingUntil; },
+    get hostBias() { return host && !handoff ? reference(Date.now()) : 0; },
     get clockOffset() { return clockOffset; },
     peerRoom: true,
   };

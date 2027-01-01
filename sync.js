@@ -15,44 +15,68 @@ export function roomClock() {
   };
 }
 
-export const tolerance = 0.15;
+export const tolerance = 0.18;
+
+// Keep a short history of the host's actual offset from the room timeline.
+// Ignore stale samples, seeks, and isolated iframe timing spikes.
+export function hostReference() {
+  let samples = [];
+  return (now, bias) => {
+    samples = samples.filter(s => now - s.at < 4200);
+    if (Number.isFinite(bias) && Math.abs(bias) <= 1.2)
+      samples.push({at:now, bias});
+    samples = samples.slice(-3);
+    const values = samples.map(s => s.bias).sort((a,b) => a-b);
+    if (values.length === 2) return (values[0] + values[1]) / 2;
+    return values[Math.floor(values.length / 2)] ?? 0;
+  };
+}
 
 export function driftCorrection() {
-  let direction, since, lastSeek, lead, attempts, measuring;
+  let samples, lastSeek, lead, attempts, measuring, stableSince;
   function reset() {
-    direction = attempts = lead = 0;
+    samples = [];
+    attempts = lead = 0;
     lastSeek = -Infinity;
     measuring = false;
+    stableSince = undefined;
   }
   reset();
-  function target(now, actual, expected, duration) {
+  function target(now, actual, expected, duration, authority = false) {
     const error = expected - actual;
     const gap = Math.abs(error);
-    if (!Number.isFinite(gap) || expected >= duration) return;
-    // Ignore stale iframe samples after a seek. Estimate the time lost
-    // buffering from the residual error once playback has settled.
-    if (now - lastSeek < 900) return;
+    if (!Number.isFinite(gap) || expected >= duration || now - lastSeek < 1400) return;
+    // Multiple room events can refer to the same cached iframe reading.
+    if (samples.length && now - samples.at(-1).at < 150) return;
     if (measuring) {
       if (gap < 0.65) lead = Math.min(0.45, Math.max(0, lead + error));
       measuring = false;
     }
     if (gap <= tolerance) {
-      direction = attempts = 0;
+      samples = [];
+      stableSince ??= now;
+      if (now - stableSince >= 2500) attempts = 0;
       return;
     }
-    if (Math.sign(error) !== direction) {
-      direction = Math.sign(error);
-      since = now;
-    }
-    // Confirm smaller offsets across samples. Back off if the embed keeps
-    // landing on an imprecise keyframe instead of repeatedly interrupting it.
-    if (gap < 0.55 && now - since < 350) return;
-    const cooldown = Math.min(12000, 1200 * 2 ** (attempts - 1));
-    if (attempts && now - lastSeek < cooldown) return;
+    stableSince = undefined;
+    // The host is the reference for guests. Don't seek both ends to
+    // correct a small common offset from the wall clock.
+    const threshold = authority ? 1.2 : tolerance;
+    if (gap < threshold) { samples = []; return; }
+    const last = samples.at(-1);
+    if (last && (now - last.at > 1600 || error * last.error < 0)) samples = [];
+    samples.push({at: now, error});
+    samples = samples.slice(-7);
+    const large = gap >= 0.9;
+    if (gap < 3 && (samples.length < (large ? 2 : 3) ||
+        now - samples[0].at < (large ? 180 : 800))) return;
+    // No endless seek loop when YouTube repeatedly lands off target.
+    if (attempts >= 2 && (!large || now - lastSeek < 30000)) return;
+    if (attempts && now - lastSeek < 3000 && gap < 3) return;
     lastSeek = now;
     attempts++;
     measuring = true;
-    direction = 0;
+    samples = [];
     return expected + (expected + lead < duration ? lead : 0);
   }
   return { reset, target };
