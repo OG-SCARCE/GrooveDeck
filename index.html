@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=19" />
+  <link rel="stylesheet" href="./style.css?v=20" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -90,7 +90,7 @@
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
-      <div><b id="num"></b><span id="artist"></span><button id="lyricsBtn">Lyrics</button></div>
+      <div><b id="num"></b><span id="artist"></span><button id="tempoBtn" aria-haspopup="dialog">BPM</button><button id="lyricsBtn">Lyrics</button></div>
       <h1 id="title"></h1>
     </section>
     <section class="player">
@@ -122,6 +122,17 @@
       </button>
     </nav>
   </footer>
+  <dialog id="tempoPanel" aria-labelledby="tempoTitle">
+    <form id="tempoForm">
+      <button type="button" id="tempoClose" aria-label="Close tempo settings">×</button>
+      <h2 id="tempoTitle">Waveform tempo</h2>
+      <p id="tempoInfo"></p>
+      <label>Beats per minute<input id="tempoValue" required type="number" min="40" max="240" step="0.1" placeholder="40–240"></label>
+      <button id="tapBeat" type="button">Tap to the beat</button>
+      <p id="tapHint" role="status">Tap at least four times while the song plays, or enter a BPM.</p>
+      <div class="choices"><button id="tempoReset" type="button">Reset</button><button class="primary" id="tempoSave">Apply</button></div>
+    </form>
+  </dialog>
   <dialog id="poll" aria-labelledby="pollTitle">
     <small id="pollBy"></small>
     <h2 id="pollTitle"></h2>
@@ -211,6 +222,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=19"></script>
+  <script type="module" src="./main.js?v=20"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { setTempo } from "./tempo.js?v=20";
 import { readiness } from "./readiness.js?v=16";
 import { playbackPoll } from "./polls.js";
 import { removeEntry } from "./queue.js";
@@ -122,6 +123,10 @@ export function createRooms(notice) {
   function broadcast() {
     polls.check(room, tracks);
     room.total = tracks.length;
+    if (room.tempos) {
+      const ids = new Set(tracks.map(t => t.trackId));
+      for (const id of Object.keys(room.tempos)) if (!ids.has(id)) delete room.tempos[id];
+    }
     room.ids = tracks.map(t => t.trackId);
     room.count = clients.size + 1;
     const members = [...clients].sort((a, b) => a.joined - b.joined);
@@ -283,6 +288,7 @@ export function createRooms(notice) {
       at: Date.now(),
       playing: false,
       count: 1,
+      tempos: data.restore?.tempos || {},
       locked: !!data.restore?.locked,
       allowed: data.restore?.allowed || [],
       revision: data.restore?.revision || crypto.randomUUID(),
@@ -557,6 +563,8 @@ export function createRooms(notice) {
       }
       if (handoff && ["control", "playlist", "video", "remove"].includes(k))
         return notice("Switching host. Try again shortly.");
+      if (k === "tempo" && room && !host && !handoff && setTempo(room, tracks[room.index], d))
+        broadcast();
       if (k === "lock" && room && !host && !handoff && typeof d === "boolean") {
         room.locked = d;
         room.allowed = d ? [...clients].map(c => c.owner).filter(Boolean) : [];

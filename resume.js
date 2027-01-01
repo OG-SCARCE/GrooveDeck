@@ -28,6 +28,7 @@ export function remember(s) {
       allowed: s.allowed,
       host: s.isHost,
       resumeKey: s.resumeKey,
+      tempos: s.isHost ? s.tempos : undefined,
       queue,
       index: s.index,
       playing: s.playing,

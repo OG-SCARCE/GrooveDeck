@@ -1,5 +1,6 @@
+import { validTempo, titleTempo, tapTempo, pulse } from "./tempo.js?v=20";
 import { ambient, thumbnail } from "./ambient.js?v=18";
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=14";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=20";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
 import { youtube, readPlaylist } from "./player.js?v=17";
 import { cleanName } from "./names.js";
@@ -7,7 +8,7 @@ import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=16")).createRooms(notice),
+    : (await import("./rooms.js?v=20")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -139,6 +140,7 @@ const yt = youtube({
   metadata: (title, artist) => {
     $("title").textContent = title;
     $("artist").textContent = artist || "YouTube";
+    readVideoTempo(title);
   },
 });
 function sync() {
@@ -349,7 +351,6 @@ function apply(s) {
   $("firstList").hidden = $("importList").hidden = !s.isHost;
   for (const id of ["play", "prev", "next", "playlist", "wave", "shelf"])
     $(id).disabled = empty;
-  $("ruler").classList.toggle("playing", s.playing && !s.held && !s.waiting);
   $("ruler").style.visibility = empty ? "hidden" : "";
 
   const added =
@@ -401,6 +402,7 @@ function apply(s) {
   $("lyricsBtn").hidden = !t.src;
   if (loaded !== sourceKey) {
     $("lyrics").close();
+    $("tempoPanel").close();
     loaded = sourceKey;
     ambient(t);
     $("screen").style.setProperty("--cover", t.video ? "url(" + thumbnail(t.video) + ")" : "none");
@@ -413,6 +415,7 @@ function apply(s) {
   }
   $("title").textContent = titles.get(t.video) || t.title;
   $("title").title = $("title").textContent;
+  refreshTempo();
   $("artist").textContent = s.code ? t.artist : "Demo · " + t.artist;
   $("num").textContent =
     pad(empty ? 0 : s.index + 1) + " / " + pad(s.tracks.length);
@@ -507,7 +510,7 @@ function tune(index, count, step, reset) {
   if (!reset && delta && !reduced.matches) {
     const shift = Math.sign(delta) * Math.min(2, Math.abs(delta)) * step;
     for (const row of [numbers, waveBars]) {
-      row.getAnimations().forEach(animation => animation.cancel());
+      row.getAnimations().forEach(animation => { if (animation !== beatAnimation) animation.cancel(); });
       row.animate([{ transform: "translateX(" + shift + "px)" }, { transform: "translateX(0)" }],
         { duration: 620, easing: "cubic-bezier(.22,.72,.22,1)" });
     }
@@ -611,8 +614,10 @@ function render(rebuild = false) {
         if (title && song.isConnected) {
           titleLine.textContent = pad(i + 1) + "  " + title;
           el.ariaLabel = title;
-          if (track().src === t.src)
+          if (track().src === t.src) {
             $("title").title = $("title").textContent = title;
+            readVideoTempo(title);
+          }
         }
       });
 
@@ -652,7 +657,119 @@ $("seek").onchange = (e) => {
   seeking = false;
   control(state.index, state.playing, +e.target.value);
 };
+// Estimated from onset peaks in the nine bundled demo clips (seconds from clip start).
+const demoBeats = [[72.3,.319],[88,.23],[72.5,.14],[82,.45],[150,.04],
+  [128,.19],[92,.15],[90,0],[160,0]];
+const personalTempos = new Map();
+const tapTimes = [];
+let activeTempo, tapAnchor, tempoSource;
+function refreshTempo() {
+  const t = track();
+  const override = state.code ? state.tempos?.[t.trackId] : personalTempos.get(t.src);
+  const demo = !t.video && demoBeats[t.art];
+  const detected = demo ? { bpm: demo[0], anchor: demo[1] } :
+    titleTempo(t.title) || (!state.code && titleTempo($("title").textContent));
+  activeTempo = validTempo(override) ? override : detected || null;
+  tempoSource = validTempo(override) ? "Set manually" : demo ? "Demo estimate" :
+    activeTempo ? "From song title" : "Ambient animation";
+  const btn = $("tempoBtn");
+  btn.hidden = !t.src;
+  btn.textContent = activeTempo ? activeTempo.bpm + " BPM" : "BPM";
+  btn.title = tempoSource + (state.code && !state.isHost ? " · Host controls tempo" : " · Set waveform tempo");
+  btn.disabled = !!state.code && !state.isHost;
+  $("ruler").classList.toggle("timed", !!activeTempo);
+}
+function readVideoTempo(title) {
+  if (!track().video) return;
+  if (!state.code) return refreshTempo();
+  const tempo = titleTempo(title);
+  if (state.isHost && !activeTempo && tempo)
+    socket.emit("tempo", { id: track().trackId, tempo });
+}
+function beatClock() {
+  return track().video ? position() : audio.currentTime;
+}
+function moving() {
+  return state.playing && (!state.waiting && !state.held || localStart()) &&
+    !leftBehind() && (track().video || !audio.paused && audio.readyState >= 3);
+}
+$("tempoBtn").onclick = () => {
+  tapTimes.length = 0;
+  tapAnchor = activeTempo?.anchor ?? 0;
+  $("tempoInfo").textContent = tempoSource + (state.code ? " · Applies to everyone in this room." : " · Applies to this song.");
+  $("tempoValue").value = activeTempo?.bpm ?? "";
+  $("tapHint").textContent = "Tap at least four times while the song plays, or enter a BPM.";
+  $("tempoSave").textContent = state.code ? "Apply to room" : "Apply";
+  $("tempoPanel").showModal();
+};
+$("tempoValue").oninput = () => {
+  tapTimes.length = 0;
+  tapAnchor = 0;
+  $("tapHint").textContent = "Tap along to align the pulse with the beat.";
+};
+$("tapBeat").onclick = () => {
+  if (!moving()) {
+    $("tapHint").textContent = "Start playback before tapping, or enter a BPM.";
+    return;
+  }
+  const result = tapTempo(tapTimes, beatClock());
+  if (result) {
+    $("tempoValue").value = result.bpm;
+    tapAnchor = result.anchor;
+    $("tapHint").textContent = result.bpm + " BPM · Keep tapping to refine the estimate.";
+  } else {
+    $("tempoValue").value = "";
+    $("tapHint").textContent = tapTimes.length + " taps · Keep tapping in time.";
+  }
+};
+function saveTempo(tempo) {
+  if (state.code) {
+    if (!state.isHost || !socket.connected) return notice("Only the connected host can set BPM.");
+    socket.emit("tempo", { id: track().trackId, tempo });
+  } else {
+    if (tempo) personalTempos.set(track().src, tempo);
+    else personalTempos.delete(track().src);
+    refreshTempo();
+  }
+  $("tempoPanel").close();
+}
+$("tempoClose").onclick = () => $("tempoPanel").close();
+$("tempoReset").onclick = () => saveTempo(null);
+$("tempoForm").onsubmit = e => {
+  e.preventDefault();
+  const tempo = { bpm: $("tempoValue").valueAsNumber, anchor: tapAnchor };
+  if (validTempo(tempo)) saveTempo(tempo);
+};
+// The compositor runs the pulse even when drawing the artwork takes a long frame.
+// Re-align its phase to the playback clock after seeks and timer drift.
+const beatFrames = Array.from({ length: 41 }, (_, i) => {
+  const strength = pulse({ bpm: 60, anchor: 0 }, i / 40);
+  return { scale: "1 " + (.43 + strength * .85), opacity: .65 + strength * .35 };
+});
+let beatAnimation, period;
+function animateBeat() {
+  const playing = !!moving();
+  const classes = $("ruler").classList;
+  if (classes.contains("playing") !== playing) classes.toggle("playing", playing);
+  if (!playing || !activeTempo || reduced.matches) {
+    beatAnimation?.cancel();
+    beatAnimation = null;
+    return;
+  }
+  const duration = 60000 / activeTempo.bpm;
+  const phase = ((beatClock() - activeTempo.anchor) * 1000 % duration + duration) % duration;
+  if (!beatAnimation || period !== duration) {
+    beatAnimation?.cancel();
+    period = duration;
+    beatAnimation = waveBars.animate(beatFrames, { duration, iterations: Infinity });
+    beatAnimation.currentTime = phase;
+  } else {
+    const drift = Math.abs(beatAnimation.currentTime % duration - phase);
+    if (Math.min(drift, duration - drift) > 55) beatAnimation.currentTime = phase;
+  }
+}
 function tick() {
+  animateBeat();
   const seek = $("seek");
   if (!seeking) seek.value = seek.disabled ? 0 : position();
   $("elapsed").textContent = time(+seek.value);
@@ -681,7 +798,7 @@ $("stage").onwheel = (e) => {
 };
 window.onkeydown = (e) => {
   if (
-    $("listeners").open ||
+    $("tempoPanel").open || $("listeners").open ||
     $("kickConfirm").open || $("poll").open || $("lyrics").open ||
     library.open ||
     $("importer").open ||
