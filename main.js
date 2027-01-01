@@ -1,3 +1,4 @@
+import { partyDirectory } from "./parties.js?v=25";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
 import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
@@ -12,6 +13,7 @@ const $ = (id) => document.getElementById(id),
     : (await import("./rooms.js?v=21")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
+const directory = partyDirectory(socket);
 const paths = {
   plus: "M12 4v16M4 12h16",
   wave: "M3 11v3m4-7v11m5-15v18m5-14v10m4-7v4",
@@ -110,8 +112,6 @@ function videoLayout() {
   const hidden = !track().video;
   const changed = dock.hidden !== hidden || dock.classList.contains("detached") !== detached;
   dock.hidden = hidden;
-  $("tapePlay").innerHTML = icon(state.playing ? "pause" : "play");
-  $("tapePlay").ariaLabel = $("tapePlay").title = state.playing ? "Pause" : "Play";
   dock.classList.toggle("detached", detached);
   $("popVideo").textContent = detached ? "Dock video ↙" : "Pop out ↗";
   $("popVideo").title = detached ? "Return video to GrooveDeck" : "Move YouTube to a separate window";
@@ -346,6 +346,7 @@ function updateCountdown() {
   startTimer = setTimeout(updateCountdown, Math.max(1, left - (n - 1) * 1000));
 }
 function apply(s) {
+  directory.publish(s);
   if (!s.code) closePoll();
   const empty = !s.tracks.length;
   $("empty").hidden = !empty;
@@ -861,7 +862,7 @@ function renderListeners() {
   $("lockRoom").hidden = !state.isHost;
   $("lockRoom").textContent = state.locked ? "Unlock room" : "Lock room";
   $("lockStatus").textContent = state.locked ? "Room locked" : "Room open";
-  $("lockHelp").textContent = state.locked ? "New listeners can’t join." : "Anyone with the code can join.";
+  $("lockHelp").textContent = state.locked ? "New listeners can’t join." : "Listed in Open parties. Anyone can join.";
   if (kickConfirm.open && (!state.isHost || !state.kickIds?.includes(kickTarget)))
     kickConfirm.close();
   const names = Array.isArray(state.names) ? state.names : [];
@@ -911,6 +912,32 @@ $("members").onclick = () => {
   $("listeners").showModal();
 };
 $("closeListeners").onclick = () => $("listeners").close();
+let stopBrowsing;
+function browseParties() {
+  stopBrowsing?.();
+  $("partyList").replaceChildren();
+  $("partyStatus").textContent = "Looking for open rooms…";
+  stopBrowsing = directory.browse((rooms, message) => {
+    if (!modal.open || $("parties").hidden) return;
+    $("partyStatus").textContent = message || (rooms.length ? "" : "No open parties right now.");
+    $("partyList").replaceChildren(...rooms.map(({code, count, playing}) => {
+      const button = document.createElement("button");
+      button.className = "partyRow";
+      const label = document.createElement("span");
+      const tag = document.createElement("b");
+      tag.textContent = playing ? "Playing" : "Open";
+      label.textContent = code + " · " + count + " listening";
+      button.append(tag, label, "Join ↗");
+      button.onclick = () => {
+        $("code").value = code;
+        $("form").requestSubmit();
+      };
+      return button;
+    }));
+  });
+}
+$("refreshParties").onclick = browseParties;
+modal.addEventListener("close", () => { stopBrowsing?.(); stopBrowsing = null; });
 function open(join, create = false) {
   const title = create ? "Create room" : "Join room";
   $("heading").textContent = join ? title : "Playlist";
@@ -919,7 +946,10 @@ function open(join, create = false) {
   $("form").hidden = !join;
   $("queue").hidden = $("queueAdd").hidden = join;
   $("error").textContent = "";
+  $("publicHint").hidden = !create;
+  $("parties").hidden = !join || create;
   modal.showModal();
+  if (join && !create) browseParties();
   if (join) $("displayName").focus();
 }
 $("close").onclick = () => modal.close();
@@ -1139,9 +1169,6 @@ socket.on("poll", p => {
 for (const choice of ["accept", "reject"])
   $(choice).onclick = () => socket.emit("vote", { id: currentPoll, accept: choice === "accept" });
 
-$("tapePrev").onclick = () => step(-1);
-$("tapePlay").onclick = toggle;
-$("tapeNext").onclick = () => step(1);
 function displayVolume(value) {
   $("tapeVolume").value = value;
   $("volumeDial").title = "My volume · " + value + "%";
@@ -1187,6 +1214,8 @@ if (saved) {
 }
 if (socket.peerRoom) prune();
 window.addEventListener("pagehide", () => {
+  stopBrowsing?.();
+  directory.publish({});
   if (state.code && state.isHost && !reconnecting) {
     try {
       remember({

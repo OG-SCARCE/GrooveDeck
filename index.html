@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=24" />
+  <link rel="stylesheet" href="./style.css?v=25" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -109,18 +109,13 @@
               <span class="dialFace"></span><span>VOL</span>
               <input type="range" id="tapeVolume" min="0" max="100" value="100" aria-label="My volume">
             </label>
-            <div class="tapeKeys">
-              <button id="tapePrev" aria-label="Previous track" title="Previous track"><i data-icon="back"></i></button>
-              <button id="tapePlay" aria-label="Play"></button>
-              <button id="tapeNext" aria-label="Next track" title="Next track"><i data-icon="forward"></i></button>
+            <button id="popVideo" title="Move YouTube to a separate window">Pop out ↗</button>
+            <div id="syncTools" hidden>
+              <button id="resync">Sync with room</button>
+              <button id="adDelay">Ad playing</button>
             </div>
           </div>
         </div>
-      </div>
-      <button id="popVideo" title="Move YouTube to a separate window">Pop out ↗</button>
-      <div id="syncTools" hidden>
-        <button id="adDelay">Ad playing</button>
-        <button id="resync">Sync with room</button>
       </div>
     </aside>
   </div>
@@ -192,6 +187,12 @@
           placeholder="Enter room code" /></label
       ><button id="enterRoom" class="primary">Join room</button>
     </form>
+    <p id="publicHint" hidden>Unlocked rooms appear in Open parties. Lock the room from the listener list to hide it.</p>
+    <section id="parties" hidden aria-labelledby="partyHeading">
+      <div class="partyHeading"><h3 id="partyHeading">Open parties</h3><button id="refreshParties">Refresh</button></div>
+      <p id="partyStatus" role="status"></p>
+      <div id="partyList"></div>
+    </section>
     <div id="queue"></div>
     <button id="queueAdd" class="primary">+ Add song</button>
     <p id="error"></p>
@@ -250,6 +251,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=24"></script>
+  <script type="module" src="./main.js?v=25"></script>
 </body>
 </html>
