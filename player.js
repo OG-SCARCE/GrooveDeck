@@ -62,7 +62,7 @@ export function youtube({
   function dock() {
     if (!external && !pending) return;
     closeWindow();
-    select(selected);
+    select(selected, true);
     layout();
   }
   function popOut() {
@@ -87,12 +87,14 @@ export function youtube({
     external.addEventListener("pagehide", () => {
       if (external === event.source) dock();
     }, { once: true });
-    select(selected);
+    select(selected, true);
     layout();
   }
   window.addEventListener?.("message", connectWindow);
   window.addEventListener?.("pagehide", closeWindow);
   let player,
+    switching = false,
+    finished = false,
     ready = false,
     version = 0,
     blocked = false,
@@ -145,6 +147,11 @@ export function youtube({
       }
     }
   }
+  // YouTube may still expose the previous track immediately after loadVideoById.
+  function currentVideo() {
+    const id = player.getVideoData?.()?.video_id;
+    return !id || id === selected;
+  }
   function check() {
     if (!shared() || !playing() || calibrating()) return resetCheck();
     const delay = hold();
@@ -152,13 +159,15 @@ export function youtube({
     if (failed) return report("error");
     if (blocked) return report("blocked");
     const now = Date.now();
-    const status = ready ? player.getPlayerState() : -1;
+    if (finished) return;
+    const available = ready && !switching;
+    const status = available ? player.getPlayerState() : -1;
     if (delay && delay !== "loading" && delay !== "blocked") {
       lastTime = stalledAt = undefined;
-      if (ready) prepare(status, delay);
+      if (available) prepare(status, delay);
       return;
     }
-    const time = ready ? player.getCurrentTime() : 0;
+    const time = available ? player.getCurrentTime() : 0;
     const moving = status === 1 && lastTime !== undefined && time > lastTime + 0.05;
     lastTime = time;
     if (moving) {
@@ -172,6 +181,15 @@ export function youtube({
   }
   function sync() {
     if (!ready || failed) return;
+    if (switching) {
+      // Recover if a throttled tab missed the playing or cued event.
+      if (![1, 5].includes(player.getPlayerState()) ||
+          player.getVideoData?.()?.video_id !== selected) return;
+      switching = false;
+      requested = player.getPlayerState() === 1;
+    }
+    if (finished && playing()) return;
+    if (!playing()) finished = false;
     const status = player.getPlayerState();
     const length = player.getDuration();
     if (length > 0) duration(length);
@@ -205,10 +223,26 @@ export function youtube({
       if (seek !== undefined) player.seekTo(seek, true);
     }
   }
-  async function select(id) {
+  async function select(id, rebuild = false) {
     resetCheck();
-    const token = ++version;
     selected = id;
+    switching = finished = false;
+    // Keep the same iframe and its playback session across queue transitions.
+    // Moving between windows or retrying a failed embed needs a fresh player.
+    if (id && ready && !failed && !rebuild) {
+      const start = Math.max(0, position());
+      const play = playing() && !hold() && !calibrating();
+      blocked = requested = false;
+      switching = true;
+      try {
+        if (play) player.loadVideoById(id, start);
+        else player.cueVideoById(id, start);
+        return;
+      } catch {
+        switching = false;
+      }
+    }
+    const token = ++version;
     try { player?.destroy(); } catch { /* The player window was closed. */ }
     if (!id) closeWindow();
     player = null;
@@ -237,6 +271,7 @@ export function youtube({
           },
           onAutoplayBlocked: () => {
             if (token === version) {
+              switching = false;
               blocked = true;
               report("blocked");
               notice("Tap play in YouTube to join playback");
@@ -244,13 +279,21 @@ export function youtube({
           },
           onError: () => {
             if (token === version) {
+              switching = false;
               failed = true;
               report("error");
               notice("YouTube playback unavailable. Choose another track.");
             }
           },
           onStateChange: (e) => {
-            if (token !== version) return;
+            if (token !== version || !currentVideo()) return;
+            if (switching) {
+              if (e.data !== 1 && e.data !== 5) return;
+              switching = false;
+              if (e.data === 5) return sync();
+              requested = true;
+              if (!playing()) return sync();
+            }
             if (e.data === 3 && hold() === "ready") report("aligning");
             if (e.data === 1) {
               blocked = false;
@@ -263,7 +306,10 @@ export function youtube({
               requested = false;
               change(false, player.getCurrentTime());
             }
-            if (e.data === 0 && playing() && !hold()) ended();
+            if (e.data === 0 && !finished && playing() && !hold()) {
+              finished = true;
+              ended();
+            }
           },
         },
       });
@@ -278,13 +324,14 @@ export function youtube({
   }
   function resync() {
     if (!ready || failed) return notice("Wait for the player to load.");
-    blocked = requested = false;
+    if (switching) return select(selected, true);
+    blocked = requested = finished = false;
     drift.reset();
     if (!waiting() && position() < player.getDuration()) player.seekTo(position(), true);
     sync();
   }
   function isPlaying() {
-    return ready && !failed && player?.getPlayerState() === 1;
+    return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
   }
   return { sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, detached: () => !!external };
 }

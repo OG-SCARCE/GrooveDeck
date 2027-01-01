@@ -5,7 +5,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=26";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=32";
+import { youtube, readPlaylist } from "./player.js?v=34";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -1245,7 +1245,7 @@ $("adDelay").onclick = () => {
 $("resync").onclick = () => {
   if (myDelay() === "error") {
     reportDelay("aligning");
-    yt.select(track().video);
+    yt.select(track().video, true);
   } else yt.resync();
 };
 apply(solo());
