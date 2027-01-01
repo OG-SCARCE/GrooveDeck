@@ -42,6 +42,7 @@ export function youtube({
   duration,
   metadata,
   layout = () => {},
+  playbackChanged = () => {},
   miniState,
   miniAction,
 }) {
@@ -83,7 +84,7 @@ export function youtube({
   }
   function popOut(auto = false) {
     if (external || companion || pending) return dock();
-    const view = window.open("./watch.html?v=36", "_blank",
+    const view = window.open("./watch.html?v=37", "_blank",
       "popup=yes,width=400,height=240,resizable=yes");
     if (!view) {
       if (auto) { popupBlocked = true; return; }
@@ -323,17 +324,19 @@ export function youtube({
             } else sync();
           },
           onAutoplayBlocked: () => {
-            if (token === version) {
-              switching = false;
+            if (token === version && playing() && player.getPlayerState() !== 1) {
+              switching = requested = false;
               blocked = true;
+              playbackChanged();
               report("blocked");
-              notice("Tap play in YouTube to join playback");
             }
           },
           onError: () => {
             if (token === version) {
               switching = false;
               failed = true;
+              blocked = false;
+              playbackChanged();
               report("error");
               notice("YouTube playback unavailable. Choose another track.");
             }
@@ -349,13 +352,19 @@ export function youtube({
             }
             if (e.data === 3 && hold() === "ready") report("aligning");
             if (e.data === 1) {
+              const unlocked = blocked;
               blocked = false;
+              if (unlocked) {
+                requested = true;
+                playbackChanged();
+                if (hold() === "blocked") report("aligning");
+              }
               const info = player.getVideoData?.();
               if (info?.title) metadata(info.title, info.author);
               if (!playing()) change(true, player.getCurrentTime());
               else sync();
             }
-            if (e.data === 2 && playing() && requested && !hold()) {
+            if (e.data === 2 && playing() && requested && !blocked && !hold()) {
               requested = false;
               change(false, player.getCurrentTime());
             }
@@ -375,6 +384,10 @@ export function youtube({
       }
     }
   }
+  // Retry inside the local click gesture, without sending a room control.
+  function unlock() {
+    if (blocked && ready && !failed && playing()) player.playVideo();
+  }
   function resync() {
     if (!ready || failed) return notice("Wait for the player to load.");
     if (switching) return select(selected, true);
@@ -387,7 +400,7 @@ export function youtube({
     return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
   }
   const playhead = () => isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
-  return { tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
+  return { unlock, isBlocked: () => blocked, tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.

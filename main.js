@@ -5,7 +5,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=26";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=36";
+import { youtube, readPlaylist } from "./player.js?v=37";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -98,7 +98,23 @@ function control(index = state.index, playing = state.playing, pos = 0) {
 function step(delta) {
   control((state.index + delta + state.tracks.length) % state.tracks.length);
 }
+function playControl() {
+  if (state.playing && yt.isBlocked()) return { action: "unlock", label: "Play on this device" };
+  if (state.playing && ((state.held && !localStart()) || leftBehind()))
+    return { action: "wait", label: "Waiting for playback to resume" };
+  return state.playing ? { action: "pause", label: "Pause" } : { action: "play", label: "Play" };
+}
+function renderPlay() {
+  const {action, label} = playControl();
+  const button = $("play");
+  button.innerHTML = icon(action === "pause" ? "pause" : "play");
+  button.disabled = !state.tracks.length || action === "wait";
+  toolLabel("play", label);
+}
 function toggle() {
+  const {action} = playControl();
+  if (action === "unlock") return yt.unlock();
+  if (action === "wait") return;
   control(state.index, !state.playing, position());
 }
 const myDelay = () => state.delays?.[state.selfIndex];
@@ -125,14 +141,17 @@ function videoLayout() {
 }
 const yt = youtube({
   layout: videoLayout,
+  playbackChanged: renderPlay,
   miniState: () => ({
     cover: track().video ? thumbnail(track().video) : "",
     title: $("title").title,
     artist: $("artist").title,
-    playing: state.playing,
+    playing: playControl().action === "pause",
+    playLabel: $("play").title,
+    playDisabled: $("play").disabled,
     elapsed: time(yt.playhead() ?? position()),
     progress: videoLength ? Math.min(1, (yt.playhead() ?? position()) / videoLength) : 0,
-    status: currentPoll ? "Vote in GrooveDeck" : state.held ? "Waiting for room" : "",
+    status: currentPoll ? "Vote in GrooveDeck" : yt.isBlocked() ? "Autoplay blocked" : state.held ? "Waiting for room" : "",
     accent: getComputedStyle(document.body).getPropertyValue("--accent").trim(),
   }),
   miniAction: action => $(action).click(),
@@ -433,7 +452,8 @@ function apply(s) {
   const banner = $("holdBanner");
   banner.hidden = !leftBehind() && (!s.held || !!s.resumeAt);
   const delayed = s.delays?.flatMap((reason, i) =>
-    reason && !s.bypassed?.[i] ? [s.names[i] + " — " + delayLabel(reason)] : []) || [];
+    reason && !s.bypassed?.[i] ? [reason === "blocked" && i === s.selfIndex
+      ? "Autoplay blocked on this device" : s.names[i] + " — " + delayLabel(reason)] : []) || [];
   banner.textContent = leftBehind() ? "The room can continue. Tap I’m ready after your ad to catch up."
     : delayed.length ? "Paused · " + delayed.join(" · ") : "Aligning players…";
   if (!banner.hidden && s.isHost)
@@ -465,8 +485,6 @@ function apply(s) {
   $("duration").textContent = length ? time(length) : "–:––";
   $("seek").disabled = !length;
   $("seek").max = length || 1;
-  $("play").innerHTML = icon(s.playing ? "pause" : "play");
-  $("play").ariaLabel = s.playing ? "Pause" : "Play";
   videoLayout();
   const key = [s.isHost, s.myOwner, ...s.tracks.map(t => t.trackId || t.src)].join();
   if (empty && modal.open && !$("queue").hidden) modal.close();
@@ -478,6 +496,7 @@ function apply(s) {
   scheduleResume();
   if (wasBehind && !leftBehind() && s.playing && !s.held && s.bypassed?.[s.selfIndex]) yt.resync();
   else sync();
+  renderPlay();
 }
 const authors = new Map(), titles = new Map(),
   requests = new Map(),
@@ -879,7 +898,7 @@ function delayLabel(reason) {
     idle: "No track", paused: "Paused", solo: "Playing", synced: "Synced",
     syncing: "Syncing…", aligning: "Aligning…", ready: "Ready",
     ad: "Not ready · Ad playing", loading: "Not ready · Buffering",
-    blocked: "Not ready · Tap play", error: "Not ready · Player error",
+    blocked: "Autoplay blocked", error: "Not ready · Player error",
   })[reason] || "Connecting…";
 }
 function canContinue(i) {

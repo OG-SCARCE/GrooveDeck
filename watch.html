@@ -75,7 +75,8 @@
       for (const key of ["artist","elapsed","status"]) el(key).textContent = s[key];
       el("art").style.setProperty("--cover", 'url("' + s.cover + '")');
       el("bar").style.transform = "scaleX(" + s.progress + ")";
-      el("play").ariaLabel = el("play").title = s.playing ? "Pause" : "Play";
+      el("play").disabled = s.playDisabled;
+      el("play").ariaLabel = el("play").title = s.playLabel;
       el("symbol").setAttribute("d",s.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M6 4v16l14-8z");
     });
     if (window.opener) {
