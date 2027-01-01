@@ -5,7 +5,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=40";
+import { youtube, readPlaylist } from "./player.js?v=41";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -150,7 +150,6 @@ const yt = youtube({
   rejoining: () => rejoining,
   joined: () => {
     rejoining = false;
-    $("adDelay").hidden = !state.playing || state.count < 2;
     renderPlay();
     reportDelay(state.held ? "aligning" : "syncing");
   },
@@ -465,9 +464,6 @@ function apply(s) {
   const sourceKey = t.trackId || t.src;
 
   $("syncTools").hidden = !s.code || !t.video;
-  $("adDelay").hidden = rejoining || !s.playing || s.count < 2;
-  $("adDelay").classList.toggle("readyAction", myDelay() === "ad");
-  toolLabel("adDelay", myDelay() === "ad" ? "Sync now" : "Ad playing · Auto-sync when music resumes");
   $("resync").disabled = !!s.held && !myDelay();
   toolLabel("resync", myDelay() === "error" ? "Retry player" : "Sync with room");
   const banner = $("holdBanner");
@@ -480,9 +476,7 @@ function apply(s) {
     s.names.forEach((name, i) => {
       if (canContinue(i) && s.delays[i]) banner.append(continueButton(i, name));
     });
-  $("lyricsBtn").hidden = !t.src;
   if (loaded !== sourceKey) {
-    $("lyrics").close();
     controller?.abort();
     lookupKey = activeTempo = null;
     lastBeat = 0;
@@ -887,7 +881,7 @@ $("stage").onwheel = (e) => {
 window.onkeydown = (e) => {
   if (
     $("listeners").open ||
-    $("kickConfirm").open || $("poll").open || $("lyrics").open ||
+    $("kickConfirm").open || $("poll").open ||
     library.open ||
     $("importer").open ||
     modal.open ||
@@ -1308,10 +1302,6 @@ setInterval(() => {
     displayVolume(yt.volume());
 }, 500);
 $("popVideo").onclick = () => yt.popOut();
-$("adDelay").onclick = () => {
-  if (myDelay() === "ad") yt.resync();
-  else yt.markAd();
-};
 $("resync").onclick = () => {
   if (!reduced.matches) $("resync").querySelector("svg").animate(
     [{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}],{duration:650,easing:"ease-out"});
@@ -1359,55 +1349,3 @@ window.addEventListener("pagehide", () => {
 window.addEventListener("pageshow", (e) => {
   if (e.persisted && state.code) location.reload();
 });
-
-// Lyrics stay local. Plain text is scrollable, LRC timestamps follow playback.
-const lyricsByTrack = new Map();
-let activeLine, timedLines = [];
-function showLines() {
-  const text = lyricsByTrack.get(loaded) || "";
-  $("lyricsHint").hidden = !!text;
-  $("lines").replaceChildren();
-  activeLine = null;
-  timedLines = [];
-  for (const line of text.split(/\r?\n/)) {
-    const stamps = [...line.matchAll(/\[(\d+):(\d{2}(?:\.\d+)?)\]/g)];
-    for (const [, m, s] of stamps)
-      timedLines.push({ at: Number(m) * 60 + Number(s), text: line.slice(line.lastIndexOf("]") + 1) });
-  }
-  timedLines.sort((a,b) => a.at - b.at);
-  if (!timedLines.length) $("lines").textContent = text;
-  for (const line of timedLines) {
-    line.el = document.createElement("p");
-    line.el.textContent = line.text;
-    $("lines").append(line.el);
-  }
-  $("lines").scrollTop = 0;
-}
-$("lyricsBtn").onclick = () => {
-  showLines();
-  $("lyrics").showModal();
-};
-$("closeLyrics").onclick = () => $("lyrics").close();
-$("loadLyrics").onclick = () => $("lyricsFile").click();
-$("lyricsFile").onchange = async e => {
-  const key = loaded, file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  if (file.size > 100000 || !/\.(txt|lrc)$/i.test(file.name)) {
-    $("lyricsHint").hidden = false;
-    $("lyricsHint").textContent = "Choose a .txt or .lrc file under 100 KB.";
-    return;
-  }
-  lyricsByTrack.set(key, await file.text());
-  if (loaded === key) showLines();
-};
-setInterval(() => {
-  if (!$("lyrics").open || !timedLines.length) return;
-  const at = position();
-  const line = timedLines.findLast(l => l.at <= at);
-  if (line === activeLine) return;
-  activeLine?.el.classList.remove("current");
-  activeLine = line;
-  line?.el.classList.add("current");
-  line?.el.scrollIntoView({block:"center"});
-}, 200);

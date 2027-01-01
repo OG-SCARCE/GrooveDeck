@@ -205,12 +205,6 @@ export function youtube({
     const id = player.getVideoData?.()?.video_id;
     return !id || id === selected;
   }
-  function markAd() {
-    if (!playing() || !shared() || rejoining()) return;
-    interruption = "ad";
-    lastTime = undefined;
-    report("ad");
-  }
   function check() {
     if (rejoining()) return;
     if (!shared() || !playing()) return resetCheck();
@@ -298,7 +292,7 @@ export function youtube({
       return prepare(status, delay);
     }
     if (blocked || status === 3) return;
-    if (interruption && (status === 1 || requested || interruption === "ad")) return;
+    if (interruption && (status === 1 || requested)) return;
     if (status === 1 && !currentVideo()) return;
     if (!delay && status === 1 && waiting()) {
       started();
@@ -457,7 +451,7 @@ export function youtube({
     return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
   }
   const playhead = () => !interruption && isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
-  return { markAd, joinLive, unlock, isBlocked: () => blocked, tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
+  return { joinLive, unlock, isBlocked: () => blocked, tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.

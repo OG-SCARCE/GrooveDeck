@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=36" />
+  <link rel="stylesheet" href="./style.css?v=41" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -115,7 +115,6 @@
             </div>
             <div id="syncTools" hidden>
               <button id="resync" aria-label="Sync with room"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M20 10a8.2 8.2 0 0 0-14-4L3 9m0-6v6h6M4 14a8.2 8.2 0 0 0 14 4l3-3m0 6v-6h-6"/></svg></button>
-              <button id="adDelay" aria-label="Ad playing"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path class="hold" d="M10 10v4m4-4v4"/><path class="check" d="m8 12 3 3 5-6"/></svg></button>
             </div>
           </div>
         </div>
@@ -126,7 +125,7 @@
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
-      <div><b id="num"></b><span id="artist" hidden><span></span></span><button id="lyricsBtn">Lyrics</button></div>
+      <div><b id="num"></b><span id="artist" hidden><span></span></span></div>
       <h1 id="title"><span></span></h1>
     </section>
     <section class="player">
@@ -164,14 +163,6 @@
     <p id="pollStatus" role="status"></p>
     <div id="ballot"><button id="reject">Reject</button><button class="primary" id="accept">Accept</button></div>
     <div id="voteTime"></div>
-  </dialog>
-  <dialog id="lyrics" aria-labelledby="lyricsHeading">
-    <button id="closeLyrics" aria-label="Close lyrics">✕</button>
-    <h2 id="lyricsHeading">Lyrics</h2>
-    <p id="lyricsHint">Choose your own .lrc or .txt lyrics for this track. Only you can see them.</p>
-    <div id="lines"></div>
-    <input id="lyricsFile" type="file" accept=".txt,.lrc" hidden />
-    <button id="loadLyrics">Choose lyrics file</button>
   </dialog>
   <dialog id="modal">
     <button id="close" aria-label="Close">✕</button>
@@ -255,6 +246,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=40"></script>
+  <script type="module" src="./main.js?v=41"></script>
 </body>
 </html>

@@ -991,7 +991,7 @@ button:disabled {
 }
 #screen { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 #screen #frame { min-width: 0; max-width: 100%; }
-#resync, #lyricsBtn { height: 30px; font-size: 12px; padding: 0 12px; flex: none; }
+#resync { height: 30px; font-size: 12px; padding: 0 12px; flex: none; }
 #lockRow {
   display: flex;
   align-items: center;
@@ -999,7 +999,7 @@ button:disabled {
   justify-content: space-between;
   margin-bottom: 18px;
 }
-#lockHelp, #lyricsHint, #pollStatus { color: var(--dim); line-height: 1.45; }
+#lockHelp, #pollStatus { color: var(--dim); line-height: 1.45; }
 #lockHelp { margin: 4px 0 0; font-size: 13px; }
 #lockRoom { padding: 0 12px; }
 #poll { overflow: hidden; }
@@ -1008,10 +1008,6 @@ button:disabled {
 #ballot { display: flex; gap: 12px; }
 #ballot button { flex: 1; }
 #voteTime { position: absolute; bottom: 0; left: 0; width: 100%; height: 4px; background: var(--accent); transform-origin: left; }
-#closeLyrics { float: right; padding: 0; width: 34px; height: 34px; }
-#lines { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; max-height: 48dvh; overflow: auto; margin-bottom: 16px; }
-#lines p { color: var(--dim); }
-#lines .current { color: var(--accent); font-weight: bold; }
 @media (min-width:721px) {
   #deck:has(#videoDock:not([hidden], .detached)) { grid-template-columns: minmax(0, 1fr) 220px; }
 }
@@ -1019,7 +1015,6 @@ button:disabled {
 
   #videoDock { width: min(92vw, 372px); justify-self: center; }
   #screen #frame { width: 100%; height: 200px; }
-  #lyricsBtn { font-size: 11px; padding: 0 6px; height: 26px; }
 }
 #syncTools {
   display: flex;
@@ -1032,7 +1027,6 @@ button:disabled {
   height: 32px;
   padding-inline: 9px;
 }
-#adDelay { color: var(--accent); }
 #holdBanner {
   position: fixed;
   z-index: 150;
@@ -1209,7 +1203,6 @@ body {
 }
 
 #videoDock:not(.detached) #syncTools { display: contents; }
-#videoDock:not(.detached) #adDelay { order: 2; }
 #videoDock:not(.detached) #resync { order: 1; }
 #videoDock #popVideo, #videoDock #syncTools button {
   background: var(--tint);
@@ -1300,7 +1293,6 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   footer { padding-inline:3vw; gap:5px; }
   .actions button { padding-inline:7px; }
   .meta div { gap:4px; font-size:10px; }
-  #lyricsBtn { padding-inline:5px; }
 }
 
 
@@ -1361,12 +1353,11 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 #tonearm { transform-origin:138px 26px;transform:rotate(-25deg);transition:transform .75s ease-in-out; }
 .rolling #tonearm {transform:rotate(var(--angle,0deg))}
 .miniControls { display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:4px;flex:1;min-width:0; }
-#videoDock:not(.detached) .miniControls :is(#popVideo,#resync,#adDelay) {
+#videoDock:not(.detached) .miniControls :is(#popVideo,#resync) {
   min-width:0; width:100%; height:24px; padding:0 2px; color:#eee; font-size:10.5px;
   background:#ffffff0b; border:1px solid #ffffff30; border-radius:7px;
 }
-#videoDock:not(.detached) .miniControls :is(#popVideo,#resync,#adDelay):hover { background:#ffffff20; border-color:var(--led); }
-#videoDock:not(.detached) .miniControls #adDelay {color:var(--led)}
+#videoDock:not(.detached) .miniControls :is(#popVideo,#resync):hover { background:#ffffff20; border-color:var(--led); }
 #videoDock:not(.detached) .dialFace {width:32px;height:32px}
 #videoDock:not(.detached) .dialFace::before {left:15px;top:4px;height:7px}
 #volumeDial {display:flex;align-items:center;gap:10px;color:#eee;}
@@ -1431,7 +1422,6 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   .buttons {gap:6px}
   .buttons button,#play {width:30px;height:30px}
   .time,.meta div {gap:4px;font-size:10px}
-  #lyricsBtn {height:20px;font-size:10px}
   .mark {height:32px;padding-bottom:16px}
   .mark.current::after {height:14px}
   .waveBars {top:13px;height:20px}
@@ -1445,7 +1435,7 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 @media (orientation:landscape) and (max-height:378px) {
   body { grid-template-rows:38px minmax(0,1fr) 24px 50px; }
   #deck:has(#videoDock:not([hidden],.detached)) { grid-template-columns:minmax(0,1fr) min(56vw,328px); }
-  #videoDock:not(.detached) .miniControls :is(#popVideo,#resync,#adDelay) {height:23px;font-size:10px;}
+  #videoDock:not(.detached) .miniControls :is(#popVideo,#resync) {height:23px;font-size:10px;}
   .mark {height:24px;padding-bottom:10px;font-size:10px}
   .mark.current::after {height:9px;bottom:0}
   .waveBars {height:12px;top:12px}
@@ -1526,28 +1516,23 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 #videoDock:not(.detached) .miniControls {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #videoDock:not(.detached) .popTools {display:contents}
 #volumeDial {grid-column:1/-1}
-#videoDock:not(.detached) .miniControls #resync:has(+ [hidden]) {grid-column:1/-1}
-#videoDock:not(.detached) .miniControls button:is(#autoPop,#popVideo,#resync,#adDelay) {
+#videoDock:not(.detached) .miniControls #resync {grid-column:1/-1}
+#videoDock:not(.detached) .miniControls button:is(#autoPop,#popVideo,#resync) {
   display:grid;place-items:center;width:100%;height:29px;min-width:0;padding:0;border-radius:9px;
   background:#ffffff0a;border:1px solid #ffffff24;color:#eee;
 }
-#videoDock.detached .miniControls button:is(#popVideo,#resync,#adDelay) {display:grid;place-items:center;width:36px;padding:0}
+#videoDock.detached .miniControls button:is(#popVideo,#resync) {display:grid;place-items:center;width:36px;padding:0}
 #videoDock.detached #autoPop {display:none}
-#videoDock .miniControls button:is(#autoPop,#popVideo,#resync,#adDelay):hover {border-color:var(--led);background:#ffffff19}
+#videoDock .miniControls button:is(#autoPop,#popVideo,#resync):hover {border-color:var(--led);background:#ffffff19}
 #videoDock .miniControls button svg {width:17px;height:17px}
-#videoDock:not(.detached) .miniControls #autoPop[aria-pressed=true],#videoDock:not(.detached) .miniControls button#adDelay {color:var(--led);background:color-mix(in srgb,var(--led) 9%,transparent)}
-#videoDock:not(.detached) .miniControls #adDelay.readyAction {color:#83e1ac;background:#65e49812}
+#videoDock:not(.detached) .miniControls #autoPop[aria-pressed=true] {color:var(--led);background:color-mix(in srgb,var(--led) 9%,transparent)}
 #autoPop[aria-pressed=true] circle {transform:translateX(9px)}
 #popVideo.returning .arrow {transform:rotate(180deg);transform-origin:15.5px 8.5px}
-#adDelay:not(.readyAction) .check,#adDelay.readyAction .hold {display:none}
 @media(prefers-reduced-motion:no-preference) {
   #autoPop circle,#popVideo .arrow {transition:transform .32s cubic-bezier(.2,.9,.3,1.35)}
   #popVideo:hover svg {animation:liftWindow .85s ease-in-out infinite alternate}
   #resync:hover svg {animation:spinVinyl 1.5s linear infinite}
-  #adDelay .hold {animation:holdGlow 2.3s ease-in-out infinite}
-  #adDelay .check {stroke-dasharray:14;animation:drawCheck .42s ease-out}
   #autoPop:hover svg {animation:holdGlow 1s ease-in-out infinite}
 }
 @keyframes liftWindow {to {transform:translate(1.5px,-1.5px)}}
 @keyframes holdGlow {50% {opacity:.48}}
-@keyframes drawCheck {from {stroke-dashoffset:14}}
