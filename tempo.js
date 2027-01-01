@@ -9,36 +9,87 @@ export function titleTempo(title) {
   return validTempo(tempo) ? tempo : null;
 }
 
-// Estimate the interval over the whole tap sequence, not just the final pair.
-export function tapTempo(taps, now) {
-  const gap = now - taps.at(-1);
-  if (gap > 1.55 || gap <= 0 || (taps.length >= 2 &&
-      Math.abs(gap / ((taps.at(-1) - taps[0]) / (taps.length - 1)) - 1) > .35)) taps.length = 0;
-  if (gap < .21 && taps.length) return null;
-  taps.push(now);
-  if (taps.length > 12) taps.shift();
-  if (taps.length < 4) return null;
-  const bpm = Math.round(600 * (taps.length - 1) / (now - taps[0])) / 10;
-  return validTempo({ bpm, anchor: now }) ? { bpm, anchor: now } : null;
-}
-
-// Evaluate from the playhead on every frame, including after a seek or host change.
-export function pulse(tempo, position) {
-  const beat = (position - tempo.anchor) * tempo.bpm / 60;
-  const phase = beat - Math.floor(beat);
-  return Math.exp(-6 * phase) + Math.max(0, (phase - .91) / .09) ** 2;
-}
-
 export function setTempo(room, track, data) {
-  if (!track?.trackId || data?.id !== track.trackId) return false;
-  const id = track.trackId;
-  if (data.tempo === null) {
-    if (room.tempos) delete room.tempos[id];
-  } else {
-    if (!validTempo(data.tempo)) return false;
-    const { bpm, anchor } = data.tempo;
-    room.tempos ??= {};
-    room.tempos[id] = { bpm, anchor };
-  }
+  if (!track?.trackId || data?.id !== track.trackId || !validTempo(data.tempo)) return false;
+  const { bpm, anchor, beats } = data.tempo;
+  if (beats && (!Array.isArray(beats) || beats.length > 1800 ||
+      beats.some((v,i) => !Number.isInteger(v) || v < 0 || v > 86400000 || (i && v <= beats[i-1])))) return false;
+  // Only share the current recording's timing data, never an entire playlist.
+  room.tempos = { [track.trackId]: { bpm, anchor, ...(beats ? { beats } : {}) } };
   return true;
+}
+
+const clean = s => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu," ").trim();
+export function songDetails(title, author = "") {
+  if (!title || /^YouTube ·|\b(remix|cover|slowed|sped up|live|reverb|mashup|nightcore|karaoke|acoustic|lofi|instrumental)\b/i.test(title)) return null;
+  const name = title.replace(/\s*[(\[][^)\]]*(?:official|video|audio|lyrics?|visualizer|hd|4k)[^)\]]*[)\]]/ig,"")
+    .replace(/\s+(?:official (?:audio|video)|lyrics?)$/i,"").trim();
+  const [first, second] = name.split(/\s+[–—-]\s+|\s*\|\s*/);
+  const artist = author.replace(/\s*(- Topic|VEVO)$/i,"").trim();
+  if (second && clean(second) && clean(first)) {
+    if (artist && clean(second) === clean(artist)) return [first, artist];
+    if (artist && clean(first) === clean(artist)) return [second, artist];
+    if (name.includes("|")) return [first, second];
+    return [second, first];
+  }
+  return artist && clean(first) && clean(artist) ? [first, artist] : null;
+}
+
+let nextRequest = 0;
+const cache = new Map();
+async function json(url, signal) {
+  const response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "origin" });
+  if (!response.ok) throw Error("Metadata unavailable");
+  return response.json();
+}
+export async function findTempo(title, author, length, signal) {
+  const details = songDetails(title, author);
+  if (!details || !Number.isFinite(length) || length <= 0) return null;
+  const [song, artist] = details.map(s => s.replace(/["\\]/g," ").trim());
+  const key = JSON.stringify([song, artist, Math.round(length)]);
+  if (cache.has(key)) return cache.get(key);
+  // Space searches even when a listener skips through the queue rapidly.
+  while (nextRequest > Date.now()) {
+    await new Promise(resolve => setTimeout(resolve, nextRequest - Date.now()));
+    signal.throwIfAborted();
+  }
+  nextRequest = Date.now() + 1200;
+  const url = new URL("https://musicbrainz.org/ws/2/recording");
+  url.search = new URLSearchParams({query: 'recording:"' + song + '" AND artist:"' + artist + '"', fmt: "json", limit: 5});
+  const { recordings } = await json(url, signal);
+  const candidates = recordings.filter(r => !r.video && clean(r.title) === clean(song) &&
+    r["artist-credit"]?.some(a => clean(a.name) === clean(artist)) &&
+    (!r.length || Math.abs(r.length / 1000 - length) <= 3))
+    .sort((a,b) => Math.abs(a.length/1000-length)-Math.abs(b.length/1000-length));
+  for (const {id} of candidates.slice(0,2)) {
+    const data = await json("https://acousticbrainz.org/api/v1/" + encodeURIComponent(id) + "/low-level", signal)
+      .catch(e => { signal.throwIfAborted(); return null; });
+    const seconds = data?.metadata?.audio_properties?.length;
+    if (!Number.isFinite(seconds) || Math.abs(seconds-length) > 3) continue;
+    const rhythm = data.rhythm;
+    const tempo = { bpm: rhythm?.bpm, anchor: rhythm?.beats_position?.[0] ?? 0 };
+    if (!validTempo(tempo)) continue;
+    if (Math.abs(seconds-length) <= 1.5 && rhythm.beats_position?.length > 4 &&
+        rhythm.beats_position.length <= 1800)
+      tempo.beats = rhythm.beats_position.map(t => Math.round(t * 1000));
+    if (cache.size >= 80) cache.delete(cache.keys().next().value);
+    cache.set(key, tempo);
+    return tempo;
+  }
+  return null;
+}
+
+// Fractional beat at the shared playhead. Binary search also handles backward seeks.
+export function beatAt(tempo, seconds) {
+  if (!tempo) return seconds * 1.15;
+  const { beats, anchor, bpm } = tempo;
+  if (!beats?.length || seconds < anchor) return (seconds - anchor) * bpm / 60;
+  const ms = seconds * 1000;
+  let lo = 0, hi = beats.length;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (beats[mid] <= ms) lo = mid;
+    else hi = mid;
+  }
+  return lo + (ms - beats[lo]) / ((beats[hi] - beats[lo]) || 60000 / bpm);
 }

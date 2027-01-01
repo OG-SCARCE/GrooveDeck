@@ -1,6 +1,6 @@
-import { validTempo, titleTempo, tapTempo, pulse } from "./tempo.js?v=20";
+import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=21";
 import { ambient, thumbnail } from "./ambient.js?v=18";
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=20";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=21";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
 import { youtube, readPlaylist } from "./player.js?v=17";
 import { cleanName } from "./names.js";
@@ -8,7 +8,7 @@ import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=20")).createRooms(notice),
+    : (await import("./rooms.js?v=21")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const paths = {
@@ -21,6 +21,7 @@ const paths = {
   back: "M19 5L8 12l11 7zM6 5v14",
   play: "M6 4l13 8-13 8z",
   pause: "M6 5h4v14H6zM14 5h4v14h-4z",
+  lock: "M6 10V7a6 6 0 0 1 12 0v3M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm7 5v2",
   copy: "M9 9h11v12H9zM5 16H3V3h11v2",
 };
 const icon = (k) =>
@@ -132,7 +133,7 @@ const yt = youtube({
   },
   ended: () => (state.code ? socket.emit("ended", state.index) : step(1)),
   duration: (n) => {
-    videoLength = n;
+    if (videoLength !== n) { videoLength = n; refreshTempo(); }
     $("duration").textContent = time(n);
     $("seek").max = n;
     $("seek").disabled = false;
@@ -140,7 +141,9 @@ const yt = youtube({
   metadata: (title, artist) => {
     $("title").textContent = title;
     $("artist").textContent = artist || "YouTube";
-    readVideoTempo(title);
+    titles.set(track().video, title);
+    if (artist) authors.set(track().video, artist);
+    refreshTempo();
   },
 });
 function sync() {
@@ -373,7 +376,9 @@ function apply(s) {
     );
     $("invite").textContent = s.code;
     $("invite").insertAdjacentHTML("beforeend", icon("copy"));
-    $("members").textContent = s.count + " listening" + (s.locked ? " 🔒" : "");
+    $("members").textContent = s.count + " listening";
+    if (s.locked) $("members").insertAdjacentHTML("beforeend", icon("lock"));
+    $("members").ariaLabel = s.count + " listening" + (s.locked ? ", room locked" : "");
     $("hostBadge").hidden = !s.isHost;
     if ($("listeners").open) renderListeners();
   } else {
@@ -402,7 +407,10 @@ function apply(s) {
   $("lyricsBtn").hidden = !t.src;
   if (loaded !== sourceKey) {
     $("lyrics").close();
-    $("tempoPanel").close();
+    controller?.abort();
+    lookupKey = activeTempo = null;
+    lastBeat = 0;
+    lastColor = "";
     loaded = sourceKey;
     ambient(t);
     $("screen").style.setProperty("--cover", t.video ? "url(" + thumbnail(t.video) + ")" : "none");
@@ -416,7 +424,7 @@ function apply(s) {
   $("title").textContent = titles.get(t.video) || t.title;
   $("title").title = $("title").textContent;
   refreshTempo();
-  $("artist").textContent = s.code ? t.artist : "Demo · " + t.artist;
+  $("artist").textContent = authors.get(t.video)?.replace(/ - Topic$/i,"") || (s.code ? t.artist : "Demo · " + t.artist);
   $("num").textContent =
     pad(empty ? 0 : s.index + 1) + " / " + pad(s.tracks.length);
   const length = t.video ? videoLength : t.duration;
@@ -436,7 +444,7 @@ function apply(s) {
   if (wasBehind && !leftBehind() && s.playing && !s.held && s.bypassed?.[s.selfIndex]) yt.resync();
   else sync();
 }
-const titles = new Map(),
+const authors = new Map(), titles = new Map(),
   requests = new Map(),
   tasks = [];
 let running = 0;
@@ -463,7 +471,11 @@ async function pump() {
       signal: AbortSignal.timeout(8500),
       credentials: "omit",
     });
-    if (res.ok) titles.set(video, (await res.json()).title);
+    if (res.ok) {
+      const data = await res.json();
+      titles.set(video, data.title);
+      if (data.author_name) authors.set(video, data.author_name);
+    }
   } catch {
   } finally {
     running--;
@@ -483,7 +495,7 @@ function cover(el, t) {
   el.style.backgroundPosition = "center";
 }
 // Keep the waveform mounted so its rhythm survives queue and layout updates.
-const waveBars = document.createElement("div");
+const waveBars = document.createElement("canvas");
 waveBars.className = "waveBars";
 waveBars.setAttribute("aria-hidden", "true");
 const numbers = document.createElement("div");
@@ -492,25 +504,13 @@ $("ruler").append(waveBars, numbers);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 let rulerIndex;
 function tune(index, count, step, reset) {
-  const radius = Math.ceil($("ruler").clientWidth / 12);
-  if (waveBars.childElementCount !== 2 * radius + 1) {
-    waveBars.replaceChildren();
-    for (let x = -radius; x <= radius; x++) {
-      const bar = document.createElement("span");
-      const peak = Math.exp(-Math.abs(x) / 14);
-      bar.style.height = (5 + (6 + 15 * peak) * Math.abs(Math.cos(x * .45) * Math.cos(x * .17))) + "px";
-      bar.style.animationDelay = (-3 + x * .035) + "s";
-      bar.style.opacity = .36 + .64 * peak;
-      if (Math.abs(x) < 14) bar.style.background = "color-mix(in srgb, var(--accent) " + (100 - Math.abs(x) * 7) + "%, var(--dim))";
-      waveBars.append(bar);
-    }
-  }
+  resizeWave();
   let delta = index - rulerIndex;
   if (Math.abs(delta) > count / 2) delta -= Math.sign(delta) * count;
   if (!reset && delta && !reduced.matches) {
     const shift = Math.sign(delta) * Math.min(2, Math.abs(delta)) * step;
-    for (const row of [numbers, waveBars]) {
-      row.getAnimations().forEach(animation => { if (animation !== beatAnimation) animation.cancel(); });
+    for (const row of [numbers]) {
+      row.getAnimations().forEach(animation => animation.cancel());
       row.animate([{ transform: "translateX(" + shift + "px)" }, { transform: "translateX(0)" }],
         { duration: 620, easing: "cubic-bezier(.22,.72,.22,1)" });
     }
@@ -616,7 +616,7 @@ function render(rebuild = false) {
           el.ariaLabel = title;
           if (track().src === t.src) {
             $("title").title = $("title").textContent = title;
-            readVideoTempo(title);
+            refreshTempo();
           }
         }
       });
@@ -660,112 +660,90 @@ $("seek").onchange = (e) => {
 // Estimated from onset peaks in the nine bundled demo clips (seconds from clip start).
 const demoBeats = [[72.3,.319],[88,.23],[72.5,.14],[82,.45],[150,.04],
   [128,.19],[92,.15],[90,0],[160,0]];
-const personalTempos = new Map();
-const tapTimes = [];
-let activeTempo, tapAnchor, tempoSource;
+let activeTempo, lookupKey, controller;
 function refreshTempo() {
   const t = track();
-  const override = state.code ? state.tempos?.[t.trackId] : personalTempos.get(t.src);
   const demo = !t.video && demoBeats[t.art];
-  const detected = demo ? { bpm: demo[0], anchor: demo[1] } :
-    titleTempo(t.title) || (!state.code && titleTempo($("title").textContent));
-  activeTempo = validTempo(override) ? override : detected || null;
-  tempoSource = validTempo(override) ? "Set manually" : demo ? "Demo estimate" :
-    activeTempo ? "From song title" : "Ambient animation";
-  const btn = $("tempoBtn");
-  btn.hidden = !t.src;
-  btn.textContent = activeTempo ? activeTempo.bpm + " BPM" : "BPM";
-  btn.title = tempoSource + (state.code && !state.isHost ? " · Host controls tempo" : " · Set waveform tempo");
-  btn.disabled = !!state.code && !state.isHost;
-  $("ruler").classList.toggle("timed", !!activeTempo);
-}
-function readVideoTempo(title) {
-  if (!track().video) return;
-  if (!state.code) return refreshTempo();
-  const tempo = titleTempo(title);
-  if (state.isHost && !activeTempo && tempo)
-    socket.emit("tempo", { id: track().trackId, tempo });
-}
-function beatClock() {
-  return track().video ? position() : audio.currentTime;
-}
-function moving() {
-  return state.playing && (!state.waiting && !state.held || localStart()) &&
-    !leftBehind() && (track().video || !audio.paused && audio.readyState >= 3);
-}
-$("tempoBtn").onclick = () => {
-  tapTimes.length = 0;
-  tapAnchor = activeTempo?.anchor ?? 0;
-  $("tempoInfo").textContent = tempoSource + (state.code ? " · Applies to everyone in this room." : " · Applies to this song.");
-  $("tempoValue").value = activeTempo?.bpm ?? "";
-  $("tapHint").textContent = "Tap at least four times while the song plays, or enter a BPM.";
-  $("tempoSave").textContent = state.code ? "Apply to room" : "Apply";
-  $("tempoPanel").showModal();
-};
-$("tempoValue").oninput = () => {
-  tapTimes.length = 0;
-  tapAnchor = 0;
-  $("tapHint").textContent = "Tap along to align the pulse with the beat.";
-};
-$("tapBeat").onclick = () => {
-  if (!moving()) {
-    $("tapHint").textContent = "Start playback before tapping, or enter a BPM.";
-    return;
+  const shared = state.tempos?.[t.trackId];
+  if (demo) activeTempo = { bpm: demo[0], anchor: demo[1] };
+  else if (validTempo(shared)) activeTempo = shared;
+  else if (!activeTempo) activeTempo = titleTempo(t.title);
+  if (!t.video || state.code && !state.isHost || shared || !videoLength) return;
+  const title = titles.get(t.video) || t.title;
+  const author = authors.get(t.video) || "";
+  const key = JSON.stringify([loaded,title,author,Math.round(videoLength)]);
+  if (key === lookupKey || !title || title.startsWith("YouTube ·")) return;
+  lookupKey = key;
+  controller?.abort();
+  controller = new AbortController();
+  const signal = AbortSignal.any?.([controller.signal, AbortSignal.timeout(20000)]) ?? controller.signal;
+  const explicit = titleTempo(title);
+  async function resolveTempo() {
+    let tempo = explicit;
+    if (!tempo) {
+      try {
+        tempo = await findTempo(title, author, videoLength, signal);
+      } catch {
+        if (signal.aborted) return;
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        if (!signal.aborted) tempo = await findTempo(title, author, videoLength, signal);
+      }
+    }
+    if (!tempo || signal.aborted || lookupKey !== key) return;
+    if (state.code) {
+      if (state.isHost) socket.emit("tempo", { id: t.trackId, tempo });
+    } else activeTempo = tempo;
   }
-  const result = tapTempo(tapTimes, beatClock());
-  if (result) {
-    $("tempoValue").value = result.bpm;
-    tapAnchor = result.anchor;
-    $("tapHint").textContent = result.bpm + " BPM · Keep tapping to refine the estimate.";
-  } else {
-    $("tempoValue").value = "";
-    $("tapHint").textContent = tapTimes.length + " taps · Keep tapping in time.";
-  }
-};
-function saveTempo(tempo) {
-  if (state.code) {
-    if (!state.isHost || !socket.connected) return notice("Only the connected host can set BPM.");
-    socket.emit("tempo", { id: track().trackId, tempo });
-  } else {
-    if (tempo) personalTempos.set(track().src, tempo);
-    else personalTempos.delete(track().src);
-    refreshTempo();
-  }
-  $("tempoPanel").close();
+  resolveTempo().catch(() => {}); // Metadata must never block playback.
 }
-$("tempoClose").onclick = () => $("tempoPanel").close();
-$("tempoReset").onclick = () => saveTempo(null);
-$("tempoForm").onsubmit = e => {
-  e.preventDefault();
-  const tempo = { bpm: $("tempoValue").valueAsNumber, anchor: tapAnchor };
-  if (validTempo(tempo)) saveTempo(tempo);
-};
-// The compositor runs the pulse even when drawing the artwork takes a long frame.
-// Re-align its phase to the playback clock after seeks and timer drift.
-const beatFrames = Array.from({ length: 41 }, (_, i) => {
-  const strength = pulse({ bpm: 60, anchor: 0 }, i / 40);
-  return { scale: "1 " + (.43 + strength * .85), opacity: .65 + strength * .35 };
-});
-let beatAnimation, period;
+
+const pen = waveBars.getContext("2d");
+let width = 0, lastDraw = 0, lastBeat = 0, energy = 0, lastColor = "";
+function resizeWave() {
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  width = $("ruler").clientWidth;
+  waveBars.width = Math.round(width * ratio);
+  waveBars.height = Math.round(32 * ratio);
+  pen.setTransform(ratio,0,0,ratio,0,0);
+  lastColor = "";
+}
 function animateBeat() {
-  const playing = !!moving();
-  const classes = $("ruler").classList;
-  if (classes.contains("playing") !== playing) classes.toggle("playing", playing);
-  if (!playing || !activeTempo || reduced.matches) {
-    beatAnimation?.cancel();
-    beatAnimation = null;
-    return;
-  }
-  const duration = 60000 / activeTempo.bpm;
-  const phase = ((beatClock() - activeTempo.anchor) * 1000 % duration + duration) % duration;
-  if (!beatAnimation || period !== duration) {
-    beatAnimation?.cancel();
-    period = duration;
-    beatAnimation = waveBars.animate(beatFrames, { duration, iterations: Infinity });
-    beatAnimation.currentTime = phase;
-  } else {
-    const drift = Math.abs(beatAnimation.currentTime % duration - phase);
-    if (Math.min(drift, duration - drift) > 55) beatAnimation.currentTime = phase;
+  const now = performance.now();
+  if (now - lastDraw < 25 || !width) return;
+  lastDraw = now;
+  const moving = !reduced.matches && state.playing && ((!state.waiting && !state.held) || localStart()) &&
+    !leftBehind() && (track().video || (!audio.paused && audio.readyState >= 3));
+  const color = getComputedStyle(document.body).getPropertyValue("--accent").trim();
+  if (!moving && energy < .01 && color === lastColor) return;
+  lastColor = color;
+  energy += ((moving ? 1 : 0) - energy) * .24;
+  if (moving) lastBeat = beatAt(activeTempo, track().video ? position() : audio.currentTime);
+  const beat = lastBeat;
+  const middle = width / 2;
+  pen.clearRect(0,0,width,32);
+  pen.lineWidth = 2.3;
+  pen.lineCap = "round";
+  const grad = pen.createLinearGradient(middle-130,0,middle+130,0);
+  const muted = getComputedStyle(document.body).getPropertyValue("--dim").trim();
+  grad.addColorStop(0,muted);
+  grad.addColorStop(.35,color);
+  grad.addColorStop(.65,color);
+  grad.addColorStop(1,muted);
+  pen.strokeStyle = grad;
+  // A moving envelope passes through the playhead. Each bar has its own phase.
+  for (let i = -Math.ceil(width/10); i <= width/10; i++) {
+    const x = middle + i * 5;
+    const local = beat + i / 15;
+    const peak = Math.exp(-32 * (local - Math.round(local)) ** 2);
+    const detail = Math.abs(Math.sin(i*1.74 + beat*2.2) * Math.cos(i*.24 - beat*1.3));
+    const focus = Math.exp(-Math.abs(i)/35);
+    const swell = activeTempo ? peak : .4 + .35*Math.sin(local*3.4);
+    const h = 1 + (2 + focus*3) * detail + energy * (3 + 5*focus) * swell * (.4 + detail*.65);
+    pen.globalAlpha = .35 + .55*focus + .1*detail;
+    pen.beginPath();
+    pen.moveTo(x,16-h);
+    pen.lineTo(x,16+h);
+    pen.stroke();
   }
 }
 function tick() {
@@ -798,7 +776,7 @@ $("stage").onwheel = (e) => {
 };
 window.onkeydown = (e) => {
   if (
-    $("tempoPanel").open || $("listeners").open ||
+    $("listeners").open ||
     $("kickConfirm").open || $("poll").open || $("lyrics").open ||
     library.open ||
     $("importer").open ||

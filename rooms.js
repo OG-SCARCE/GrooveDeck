@@ -1,4 +1,4 @@
-import { setTempo } from "./tempo.js?v=20";
+import { setTempo } from "./tempo.js?v=21";
 import { readiness } from "./readiness.js?v=16";
 import { playbackPoll } from "./polls.js";
 import { removeEntry } from "./queue.js";
@@ -288,7 +288,7 @@ export function createRooms(notice) {
       at: Date.now(),
       playing: false,
       count: 1,
-      tempos: data.restore?.tempos || {},
+      tempos: {},
       locked: !!data.restore?.locked,
       allowed: data.restore?.allowed || [],
       revision: data.restore?.revision || crypto.randomUUID(),
