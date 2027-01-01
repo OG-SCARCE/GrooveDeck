@@ -585,7 +585,8 @@ function tune(index, count, step, reset) {
   rulerIndex = index;
   numbers.replaceChildren();
 }
-function render(rebuild = false) {
+let lastCaseSize;
+function render(rebuild = false, layoutOnly = false) {
   const stage = $("stage"),
     ruler = $("ruler"),
     w = stage.clientWidth || $("screen").clientWidth,
@@ -595,10 +596,15 @@ function render(rebuild = false) {
     rw = ruler.clientWidth || 1,
     step = Math.min(145, rw / (rw < 720 ? 5 : 10));
   // Rasterize the jewel case at higher resolution before the perspective transform.
-  stage.style.setProperty("--size", Math.round(size * 1.5) + "px");
+  const resolution = window.devicePixelRatio >= 2 ? 1.5 : 2;
+  const resized = lastCaseSize !== size;
+  lastCaseSize = size;
+  if (resized) stage.classList.add("resizing");
+  stage.classList.toggle("shelf", shelf);
+  stage.style.setProperty("--size", Math.round(size * resolution) + "px");
   ruler.style.setProperty("--step", step + "px");
-  tune(state.index, n, step, rebuild);
-  $("queue").replaceChildren();
+  if (!layoutOnly) tune(state.index, n, step, rebuild);
+  if (!layoutOnly) $("queue").replaceChildren();
   if (rebuild) stage.replaceChildren();
   state.tracks.forEach((t, i) => {
     let d = i - state.index;
@@ -626,21 +632,24 @@ function render(rebuild = false) {
       stage.append(el);
     }
     el.dataset.offset = d;
-    const x = shelf ? d * 0.245 : sign * (a ? 0.755 + (a - 1) * 0.455 : 0);
+    const x = sign * (shelf
+      ? 0.735 + (a - 1) * 0.395
+      : 0.755 + (a - 1) * 0.455);
     const y = shelf ? 0 : Math.sin(d * 0.7) * 0.19;
     const values = {
       x: x * size + "px",
       y: y * size + "px",
       z: (shelf ? 0 : d ? -10 + 5 * Math.cos(d * 1.7) : -6) + "deg",
-      ry: (d ? (shelf ? -74 : -52 - a * 3) : shelf ? 0 : -12) + "deg",
+      ry: (d ? (shelf ? sign * 61 : -52 - a * 3) : shelf ? 0 : -12) + "deg",
       rx: (shelf ? 0 : d ? -10 * Math.sin(d) : 5) + "deg",
-      s: (d ? (shelf ? 0.72 : Math.max(.52, .87 - a * .047)) : 1) / 1.5,
+      s: (d ? (shelf ? 0.72 : Math.max(.52, .87 - a * .047)) : 1) / resolution,
     };
     for (const [k, v] of Object.entries(values))
       el.style.setProperty("--" + k, v);
     el.style.zIndex = 100 - a;
     el.classList.toggle("selected", !a);
     el.hidden = a > 6;
+    if (layoutOnly) return;
     const mark = document.createElement("button");
     mark.className = "mark" + (!a ? " current" : "");
     mark.textContent = pad(i + 1);
@@ -706,12 +715,19 @@ function render(rebuild = false) {
     }
     $("queue").append(row);
   });
+  if (resized) {
+    // Commit the new widths and offsets together before animating again.
+    void stage.offsetWidth;
+    stage.classList.remove("resizing");
+  }
 }
 function view(v) {
   shelf = v;
+  $("wave").ariaPressed = String(!v);
+  $("shelf").ariaPressed = String(v);
   $("wave").classList.toggle("on", !v);
   $("shelf").classList.toggle("on", v);
-  render();
+  render(false, true);
 }
 $("wave").onclick = () => view(false);
 $("shelf").onclick = () => view(true);

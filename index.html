@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=44" />
+  <link rel="stylesheet" href="./style.css?v=46" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="GrooveDeck" />
@@ -67,8 +67,8 @@
       ><button id="members" aria-haspopup="dialog" title="Show listeners"></button><button id="leave">Leave</button>
     </nav>
     <div class="views">
-      <button id="wave" class="on"><i data-icon="wave"></i>Wave</button
-      ><button id="shelf"><i data-icon="shelf"></i>Shelf</button>
+      <button id="wave" aria-pressed="true" class="on"><i data-icon="wave"></i>Wave</button
+      ><button id="shelf" aria-pressed="false"><i data-icon="shelf"></i>Shelf</button>
     </div>
     <button id="theme" aria-label="Toggle light mode">
       <i data-icon="sun"></i>
@@ -266,6 +266,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=45"></script>
+  <script type="module" src="./main.js?v=46"></script>
 </body>
 </html>

@@ -83,11 +83,11 @@ button {
   transition: background-color .24s, color .24s, border-color .24s,
     box-shadow .24s, transform .25s, scale .18s, opacity .2s;
 }
-button:hover,
+button:where(:not(.case)):hover,
 .on {
   background: var(--line);
 }
-button:active {
+button:where(:not(.case)):active {
   transform: scale(0.95);
 }
 .primary,
@@ -108,26 +108,18 @@ button svg {
 }
 .views {
   margin-left: auto;
-  background: var(--panel);
-  border-radius: 9px;
-  padding: 4px;
-  color: var(--dim);
+  gap: 9px;
 }
-.views button {
-  padding: 0 13px;
-  border: 0;
-  height: 32px;
-  border-radius: 6px;
-  font-size: 13px;
+.on { color: var(--ink); }
+.views .on {
+  color: var(--bg);
+  background: var(--ink);
+  border-color: transparent;
 }
-.on {
-  color: var(--ink);
-}
+.views .on:hover { opacity: .85; }
 #theme {
   width: 40px;
   padding: 0;
-  background: var(--panel);
-  border: none;
 }
 #theme:hover {
   transform: rotate(35deg);
@@ -146,7 +138,7 @@ button svg {
   top: 50%;
   width: var(--size);
   backface-visibility: hidden;
-  filter: blur(.42px);
+  will-change: transform;
   height: auto;
   aspect-ratio: 1.095;
   display: block;
@@ -167,15 +159,22 @@ button svg {
     18px 22px 32px #0009;
   transition:
     transform 0.62s cubic-bezier(0.22, 0.72, 0.22, 1),
-    opacity 0.4s,
-    filter 0.3s;
-  transform: translate(-50%, -50%) translate(var(--x), var(--y))
-    perspective(1050px) rotateZ(var(--z)) rotateY(var(--ry)) rotateX(var(--rx))
+    opacity 0.4s;
+  transform: translate3d(-50%, -50%, 0) translate3d(var(--x), var(--y), 0)
+    perspective(var(--depth, 1050px)) rotateZ(var(--z)) rotateY(var(--ry)) rotateX(var(--rx))
     scale(var(--s));
 }
-.case.selected { filter: none; }
-.case:hover {
-  filter: brightness(1.1);
+#stage.resizing .case { transition: none; }
+#stage.shelf { --depth: 1800px; }
+#stage.shelf .case:not(.selected) {
+  box-shadow: inset 0 0 0 3px #ffffff4d, inset 0 0 0 6px #16161b,
+    5px 3px 3px #85858b, 10px 14px 26px #0007;
+}
+#stage.shelf .case:not(.selected)::before {
+  background: linear-gradient(90deg, #aaa, #444 30%, #777 60%, #333);
+}
+@media (prefers-reduced-motion: reduce) {
+  #stage .case { transition: none; }
 }
 .case:before {
   content: "";
@@ -504,7 +503,7 @@ h2 {
 }
 #invite {
   font: bold 14px monospace;
-  color: var(--accent);
+  color: var(--ink);
 }
 @media (max-width: 900px) {
   header,
@@ -1122,23 +1121,7 @@ body {
   --tint: color-mix(in srgb, var(--accent) 10%, transparent);
   --rim: color-mix(in srgb, var(--accent) 27%, var(--line));
 }
-#room, .views, #theme {
-  background: color-mix(in srgb, var(--panel) 68%, var(--tint));
-  box-shadow: inset 0 0 0 1px var(--rim);
-}
-#room {
-  border-radius: 28px;
-  gap: 3px;
-  padding: 4px;
-  width: fit-content;
-}
-#room button {
-  border: 0;
-  height: 34px;
-  padding: 0 12px;
-  font-size: 13px;
-}
-#invite { background: var(--tint); }
+#room { width: fit-content; }
 #hostBadge {
   font-size: 11px;
   padding: 3px 6px;
@@ -1157,7 +1140,7 @@ body {
 @keyframes livePulse {
   50% { box-shadow: 0 0 0 4px var(--tint), 0 0 10px currentColor; }
 }
-#leave { color: var(--dim); }
+
 #room #leave:hover { color: #ff765f; background: #ee49351a; }
 #screen {
   position: relative;
@@ -1188,7 +1171,7 @@ body {
   background: var(--tint);
   border-color: var(--rim);
   height: 30px;
-}.views .on { color: var(--accent); background: var(--tint); }
+}
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) {
   button:enabled:not(.case, .mark, .song):hover {
@@ -1196,7 +1179,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     box-shadow: 0 4px 14px var(--tint);
     border-color: var(--accent);
   }
-  #videoDock button:enabled:hover, #room button:enabled:hover {
+  #videoDock button:enabled:hover {
     background-color: color-mix(in srgb, var(--accent) 20%, transparent);
   }
   button svg { transition: transform .27s ease; }
@@ -1411,7 +1394,7 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   .waveBars {height:12px;top:12px}
   .time {font-size:10px;margin-top:1px}
   h1 {font-size:18px}
-  #room {padding:2px;}
+  #room {padding:0;}
   #room button {height:26px}
 }
 
@@ -1495,4 +1478,14 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 #nativeInstall { margin-top:18px; width:100% }
 @media(max-width:900px), (max-height:500px) {
   #installApp { width:30px; height:30px; flex-shrink:0 }
+}
+
+@media (max-width: 1060px) {
+  .views, #room { gap: 5px; }
+  .views button, #room button { padding-inline: 10px; font-size: 13px; }
+}
+@media (min-width: 721px) and (max-width: 900px), (max-width: 420px), (max-height: 500px) {
+  .views, #room { gap: 4px; }
+  .views button, #room button { padding-inline: 7px; font-size: 12px; gap: 4px; }
+  #hostBadge { padding-inline: 2px; }
 }
