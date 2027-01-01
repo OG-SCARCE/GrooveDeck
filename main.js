@@ -98,7 +98,7 @@ function control(index = state.index, playing = state.playing, pos = 0) {
 function step(delta) {
   control((state.index + delta + state.tracks.length) % state.tracks.length);
 }
-// Local refresh recovery never changes the shared play/pause decision.
+// Joining live playback is local, including after a refresh.
 let restoringRoom = false, rejoining = false;
 function playControl() {
   if (rejoining) return { action: "join", label: "Join live playback" };
@@ -357,9 +357,13 @@ socket.on("disconnect", () => {
 });
 socket.on("state", (s) => {
   if (s.code) {
-    if (restoringRoom) {
+    // Only the first room snapshot should arm the local Play button.
+    // Later roster changes and new songs must not interrupt active players.
+    const newListener = !s.isHost && s.code !== state.code;
+    if (restoringRoom || newListener) {
+      const shared = newListener || s.count > 1 || saved?.shared;
+      rejoining = !!(shared && s.playing && s.tracks[s.index]?.video);
       restoringRoom = false;
-      rejoining = !!(s.playing && s.tracks[s.index]?.video && (s.count > 1 || saved?.shared));
     }
     if (reconnecting) {
       stopRetry();
@@ -918,7 +922,7 @@ function delayLabel(reason) {
     idle: "No track", paused: "Paused", solo: "Playing", synced: "Synced",
     syncing: "Syncing…", aligning: "Aligning…", ready: "Ready",
     ad: "Not ready · Ad playing", loading: "Not ready · Buffering",
-    rejoining: "Rejoining", blocked: "Autoplay blocked", error: "Not ready · Player error",
+    rejoining: "Waiting to join playback", blocked: "Autoplay blocked", error: "Not ready · Player error",
   })[reason] || "Connecting…";
 }
 function canContinue(i) {
