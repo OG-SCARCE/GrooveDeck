@@ -43,6 +43,8 @@ export function youtube({
   metadata,
   layout = () => {},
   playbackChanged = () => {},
+  rejoining = () => false,
+  joined = () => {},
   miniState,
   miniAction,
 }) {
@@ -143,6 +145,7 @@ export function youtube({
   window.addEventListener?.("message", connectWindow);
   window.addEventListener?.("pagehide", closeWindow);
   let player,
+    joinRequested = false,
     switching = false,
     finished = false,
     ready = false,
@@ -203,6 +206,7 @@ export function youtube({
     return !id || id === selected;
   }
   function check() {
+    if (rejoining()) return;
     if (!shared() || !playing() || calibrating()) return resetCheck();
     const delay = hold();
     if (delay === "ad") return;
@@ -229,8 +233,24 @@ export function youtube({
       if (!delay && now - stalledAt >= 2000) report("loading");
     }
   }
+  function joinLive() {
+    if (!rejoining() || !playing()) return;
+    joinRequested = true;
+    if (failed) return select(selected, true);
+    if (!ready || calibrating()) return;
+    joinRequested = false;
+    blocked = false;
+    requested = true;
+    resetCheck();
+    player.loadVideoById(selected, reference());
+  }
   function sync() {
+    if (!rejoining()) joinRequested = false;
     if (!ready || failed) return;
+    if (rejoining()) {
+      if (joinRequested) joinLive();
+      return;
+    }
     if (switching) {
       // Recover if a throttled tab missed the playing or cued event.
       if (![1, 5].includes(player.getPlayerState()) ||
@@ -281,7 +301,7 @@ export function youtube({
     // Moving between windows or retrying a failed embed needs a fresh player.
     if (id && ready && !failed && !rebuild) {
       const start = Math.max(0, position());
-      const play = playing() && !hold() && !calibrating();
+      const play = !rejoining() && playing() && !hold() && !calibrating();
       blocked = requested = false;
       switching = true;
       try {
@@ -318,7 +338,7 @@ export function youtube({
             ready = true;
             if (localVolume !== undefined) setVolume(localVolume);
             // Start a replacement window at the live playhead, never at zero.
-            if (playing() && !hold() && !calibrating() && reference() > 0.2 && player.loadVideoById) {
+            if (!rejoining() && playing() && !hold() && !calibrating() && reference() > 0.2 && player.loadVideoById) {
               switching = true;
               player.loadVideoById(id, reference());
             } else sync();
@@ -352,6 +372,16 @@ export function youtube({
             }
             if (e.data === 3 && hold() === "ready") report("aligning");
             if (e.data === 1) {
+              if (rejoining()) {
+                joinRequested = false;
+                blocked = false;
+                requested = true;
+                // The embedded YouTube Play button may have started at zero.
+                const live = reference();
+                if (Math.abs(player.getCurrentTime() - live) > tolerance)
+                  player.seekTo(live, true);
+                joined();
+              }
               const unlocked = blocked;
               blocked = false;
               if (unlocked) {
@@ -364,11 +394,11 @@ export function youtube({
               if (!playing()) change(true, player.getCurrentTime());
               else sync();
             }
-            if (e.data === 2 && playing() && requested && !blocked && !hold()) {
+            if (e.data === 2 && !rejoining() && playing() && requested && !blocked && !hold()) {
               requested = false;
               change(false, player.getCurrentTime());
             }
-            if (e.data === 0 && !finished && playing() && !hold()) {
+            if (e.data === 0 && !rejoining() && !finished && playing() && !hold()) {
               finished = true;
               ended();
             }
@@ -400,7 +430,7 @@ export function youtube({
     return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
   }
   const playhead = () => isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
-  return { unlock, isBlocked: () => blocked, tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
+  return { joinLive, unlock, isBlocked: () => blocked, tabChanged, playhead, sync, select, resync, check, resetCheck, popOut, setVolume, volume, isPlaying, popped: () => !!(external || companion), detached: () => !!external };
 }
 
 // Cue the public playlist in the visible YouTube player. No account or key.

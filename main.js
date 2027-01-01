@@ -3,15 +3,15 @@ import { partyDirectory } from "./parties.js?v=27";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
 import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=18";
-import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=26";
+import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=37";
+import { youtube, readPlaylist } from "./player.js?v=38";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=35")).createRooms(notice),
+    : (await import("./rooms.js?v=38")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -98,7 +98,10 @@ function control(index = state.index, playing = state.playing, pos = 0) {
 function step(delta) {
   control((state.index + delta + state.tracks.length) % state.tracks.length);
 }
+// Local refresh recovery never changes the shared play/pause decision.
+let restoringRoom = false, rejoining = false;
 function playControl() {
+  if (rejoining) return { action: "join", label: "Join live playback" };
   if (state.playing && yt.isBlocked()) return { action: "unlock", label: "Play on this device" };
   if (state.playing && ((state.held && !localStart()) || leftBehind()))
     return { action: "wait", label: "Waiting for playback to resume" };
@@ -113,6 +116,7 @@ function renderPlay() {
 }
 function toggle() {
   const {action} = playControl();
+  if (action === "join") return yt.joinLive();
   if (action === "unlock") return yt.unlock();
   if (action === "wait") return;
   control(state.index, !state.playing, position());
@@ -120,6 +124,7 @@ function toggle() {
 const myDelay = () => state.delays?.[state.selfIndex];
 const leftBehind = () => state.bypassed?.[state.selfIndex] && myDelay() === "ad";
 function reportDelay(reason) {
+  if (rejoining && reason !== "rejoining") return;
   if (state.code && state.playing && track().video && state.count > 1)
     socket.emit("readiness", { trackId: track().trackId, round: state.round, reason });
 }
@@ -142,6 +147,13 @@ function videoLayout() {
 const yt = youtube({
   layout: videoLayout,
   playbackChanged: renderPlay,
+  rejoining: () => rejoining,
+  joined: () => {
+    rejoining = false;
+    $("adDelay").hidden = !state.playing || state.count < 2;
+    renderPlay();
+    reportDelay(state.held ? "aligning" : "syncing");
+  },
   miniState: () => ({
     cover: track().video ? thumbnail(track().video) : "",
     title: $("title").title,
@@ -345,6 +357,10 @@ socket.on("disconnect", () => {
 });
 socket.on("state", (s) => {
   if (s.code) {
+    if (restoringRoom) {
+      restoringRoom = false;
+      rejoining = !!(s.playing && s.tracks[s.index]?.video && (s.count > 1 || saved?.shared));
+    }
     if (reconnecting) {
       stopRetry();
       dismissBoot();
@@ -398,6 +414,8 @@ function scheduleResume() {
   startTimer = setTimeout(scheduleResume, Math.ceil(left));
 }
 function apply(s) {
+  if (!s.code || !s.playing || !s.tracks[s.index]?.video) rejoining = false;
+  if (!s.code) restoringRoom = false;
   if (!s.code) closePoll();
   const empty = !s.tracks.length;
   $("empty").hidden = !empty;
@@ -444,7 +462,7 @@ function apply(s) {
   const sourceKey = t.trackId || t.src;
 
   $("syncTools").hidden = !s.code || !t.video;
-  $("adDelay").hidden = !s.playing || s.count < 2;
+  $("adDelay").hidden = rejoining || !s.playing || s.count < 2;
   $("adDelay").classList.toggle("readyAction", myDelay() === "ad");
   toolLabel("adDelay", myDelay() === "ad" ? "I’m ready" : "Ad playing");
   $("resync").disabled = !!leftBehind() || (!!s.held && !myDelay());
@@ -497,6 +515,8 @@ function apply(s) {
   if (wasBehind && !leftBehind() && s.playing && !s.held && s.bypassed?.[s.selfIndex]) yt.resync();
   else sync();
   renderPlay();
+  if (rejoining && s.count > 1 && s.syncStates?.[s.selfIndex] !== "rejoining")
+    reportDelay("rejoining");
 }
 const authors = new Map(), titles = new Map(),
   requests = new Map(),
@@ -790,7 +810,7 @@ function animateBeat() {
   const now = performance.now();
   if (now - lastDraw < 25 || !width) return;
   lastDraw = now;
-  const moving = !reduced.matches && state.playing && ((!state.waiting && !state.held) || localStart()) &&
+  const moving = !reduced.matches && !rejoining && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !leftBehind() && (track().video || (!audio.paused && audio.readyState >= 3));
   const spinning = !!moving && (!track().video || yt.isPlaying());
   $("queue").classList.toggle("rolling", spinning);
@@ -898,7 +918,7 @@ function delayLabel(reason) {
     idle: "No track", paused: "Paused", solo: "Playing", synced: "Synced",
     syncing: "Syncing…", aligning: "Aligning…", ready: "Ready",
     ad: "Not ready · Ad playing", loading: "Not ready · Buffering",
-    blocked: "Autoplay blocked", error: "Not ready · Player error",
+    rejoining: "Rejoining", blocked: "Autoplay blocked", error: "Not ready · Player error",
   })[reason] || "Connecting…";
 }
 function canContinue(i) {
@@ -1293,6 +1313,7 @@ $("adDelay").onclick = () => {
 $("resync").onclick = () => {
   if (!reduced.matches) $("resync").querySelector("svg").animate(
     [{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}],{duration:650,easing:"ease-out"});
+  if (rejoining) return yt.joinLive();
   if (myDelay() === "error") {
     reportDelay("aligning");
     yt.select(track().video, true);
@@ -1303,6 +1324,7 @@ tick();
 const code = new URLSearchParams(location.search).get("room");
 const saved = code && history.state?.room === code && readSession(code);
 if (saved) {
+  restoringRoom = true;
   reconnecting = true;
   $("bootStatus").textContent = "Restoring · " + code;
   const restored = socket.peerRoom && saved.host ? await hydrate(saved) : saved;
@@ -1324,9 +1346,9 @@ window.addEventListener("pagehide", () => {
     try {
       remember({
         ...state,
-        position: position(),
+        position: !state.waiting && state.playing ? yt.playhead() ?? position() : position(),
         at: Date.now(),
-        waiting: state.playing,
+        waiting: state.waiting && !localStart(),
       });
     } catch {}
   }

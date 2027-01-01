@@ -32,6 +32,7 @@ export function remember(s) {
       queue,
       index: s.index,
       playing: s.playing,
+      shared: s.count > 1,
       waiting: s.waiting,
       at: s.at,
       position: s.position,

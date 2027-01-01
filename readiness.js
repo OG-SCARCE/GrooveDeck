@@ -45,7 +45,7 @@ export function readiness(refresh, leadMs = 180) {
     } else if (reason === "synced" || reason === "syncing") {
       if (round) return;
       if (reason === "synced") bypassed.delete(id);
-    } else if (!["ad","loading","blocked","error","aligning"].includes(reason)) return;
+    } else if (!["ad","loading","blocked","error","aligning","rejoining"].includes(reason)) return;
     if (reason === "aligning" && !round) return;
     states.set(id, reason);
     refresh();
@@ -75,7 +75,7 @@ export function readiness(refresh, leadMs = 180) {
         room.waiting = true;
         round = crypto.randomUUID();
         checkpoint = room.position;
-        for (const id of ids) if (!delayed(states.get(id))) states.set(id,"aligning");
+        for (const id of ids) if (!delayed(states.get(id)) && states.get(id) !== "rejoining") states.set(id,"aligning");
       }
       // A voted seek during a hold invalidates acknowledgements of the old position.
       if (round && checkpoint !== room.position) {
@@ -84,7 +84,7 @@ export function readiness(refresh, leadMs = 180) {
         for (const id of ids) if (states.get(id) === "ready") states.set(id,"aligning");
       }
       if (round) {
-        if (!ids.every(id => bypassed.has(id) || states.get(id) === "ready")) cancelResume();
+        if (!ids.every(id => bypassed.has(id) || ["rejoining","ready"].includes(states.get(id)))) cancelResume();
         else if (!deadline) {
           // Give the resume packet time to reach peers before the shared start.
           deadline = now + leadMs;
@@ -96,7 +96,7 @@ export function readiness(refresh, leadMs = 180) {
           cancelResume();
           round = null;
           for (const id of ids)
-            if (!bypassed.has(id) || !delayed(states.get(id))) states.set(id,"syncing");
+            if (states.get(id) !== "rejoining" && (!bypassed.has(id) || !delayed(states.get(id)))) states.set(id,"syncing");
         }
       }
     }

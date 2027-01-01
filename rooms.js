@@ -1,6 +1,6 @@
 import { roomClock, hostReference } from "./sync.js?v=35";
 import { setTempo } from "./tempo.js?v=21";
-import { readiness } from "./readiness.js?v=33";
+import { readiness } from "./readiness.js?v=38";
 import { playbackPoll } from "./polls.js";
 import { removeEntry } from "./queue.js";
 
@@ -142,7 +142,7 @@ export function createRooms(notice) {
       send(c, { state: { ...room, rank, myOwner: c.owner } });
     deliver({ ...room, kickIds: members.map(c => c.kickId) });
   }
-  function control(d) {
+  function control(d, live = false) {
     if (
       !Number.isInteger(d.index) ||
       !tracks[d.index] ||
@@ -154,7 +154,7 @@ export function createRooms(notice) {
     clearTimeout(timer);
     Object.assign(room, {
       waiting: Boolean(
-        tracks[d.index].video &&
+        !live && room.syncStates?.[0] !== "rejoining" && tracks[d.index].video &&
         d.playing &&
         (room.index !== d.index || !room.playing || room.waiting),
       ),
@@ -266,7 +266,16 @@ export function createRooms(notice) {
       if (m.readiness) readinessState.report(c, m.readiness, room, tracks[room.index]);
       if (m.control) polls.ask(c, m.control, room, tracks);
       if (m.vote) polls.vote(c, m.vote, room, tracks);
+      // While the host is returning, the oldest active listener still
+      // hears the live track and can report its natural end.
+      const leader = room.syncStates[0] === "rejoining" && room.order.find((_, i) =>
+        room.syncStates[i+1] !== "rejoining" && !room.bypassed[i+1]) === c.peer;
+      if (leader && m.finished && room.playing && !room.held &&
+          m.finished === tracks[room.index]?.trackId && m.at === room.at)
+        control({index:(room.index + 1) % tracks.length, playing:tracks.length > 1, position:0}, true);
       if (m.clock) {
+        if (leader && m.at === room.at && m.trackId === tracks[room.index]?.trackId &&
+            Number.isFinite(m.bias)) reference(Date.now(), m.bias);
         const now = Date.now();
         const time = room.playing && !room.waiting ? handlers.playhead?.() : undefined;
         send(c, { now, clockId: m.clockId, time, at: room.at, trackId: tracks[room.index]?.trackId });
@@ -366,7 +375,7 @@ export function createRooms(notice) {
             index: saved.index,
             playing: saved.playing,
             position: saved.position + elapsed,
-          });
+          }, saved.playing && !saved.waiting);
         } else broadcast();
         return;
       }
@@ -482,7 +491,12 @@ export function createRooms(notice) {
     const sample = roomClock();
     function probe() {
       sent = Date.now();
-      send(c, { clock: true, clockId: ++sequence });
+      const s = activeState;
+      const live = s?.syncStates?.[0] === "rejoining" && s.playing && !s.waiting
+        ? handlers.playhead?.() : undefined;
+      const bias = Number.isFinite(live) && !calibratingUntil
+        ? live - s.position - (sent + clockOffset - s.at) / 1000 : undefined;
+      send(c, { clock: true, clockId: ++sequence, bias, at:s?.at, trackId:tracks[s?.index]?.trackId });
     }
     c.on("data", (m) => {
       if (peer !== p || host !== c || !m) return;
@@ -584,6 +598,8 @@ export function createRooms(notice) {
       ) {
         endedIndex = d;
         if (handoff) advanceLocally();
+        else if (activeState.syncStates?.[0] === "rejoining")
+          send(host, {finished:tracks[d]?.trackId, at:activeState.at});
       }
       if (handoff && ["control", "playlist", "video", "remove"].includes(k))
         return notice("Switching host. Try again shortly.");
@@ -649,7 +665,9 @@ export function createRooms(notice) {
       }
     },
     get calibrating() { return !!host && !handoff && Date.now() < calibratingUntil; },
-    get hostBias() { return host && !handoff ? reference(Date.now()) : 0; },
+    get hostBias() {
+      return !handoff && (host || activeState?.syncStates?.[0] === "rejoining") ? reference(Date.now()) : 0;
+    },
     get clockOffset() { return clockOffset; },
     peerRoom: true,
   };
