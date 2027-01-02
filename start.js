@@ -1,4 +1,4 @@
-import { desktopBrave } from "./desktop.js?v=56";
+import { desktopBrave } from "./desktop.js?v=62";
 
 const boot = document.getElementById("boot");
 const status = document.getElementById("bootStatus");
@@ -11,7 +11,7 @@ if (await desktopBrave(navigator)) {
       script.onerror = reject;
       document.head.append(script);
     });
-    await import("./main.js?v=61");
+    await import("./main.js?v=62");
   } catch (error) {
     status.textContent = "Couldn’t load GrooveDeck. Refresh to try again.";
     console.error(error);

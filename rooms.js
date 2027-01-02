@@ -1,7 +1,7 @@
 import { roomClock, hostReference } from "./sync.js?v=40";
 import { setTempo } from "./tempo.js?v=21";
 import { readiness, catchingUp, playbackLeader } from "./readiness.js?v=61";
-import { playbackPoll } from "./polls.js";
+import { playbackPoll } from "./polls.js?v=62";
 import { removeEntry } from "./queue.js";
 
 // Only the host receives a listener's private key. Tracks carry its digest,

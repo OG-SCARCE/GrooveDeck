@@ -5,8 +5,14 @@ export function playbackPoll(members, notify, apply, timeout = 20000) {
   function publish(result) {
     const { id, votes, people, by, action, deadline, needed } = poll;
     const yes = [...votes.values()].filter(Boolean).length;
+    // Send only display names and choices. Peer objects and socket IDs stay local.
+    const voters = [...people].map(([key, name]) => ({
+      name, choice: !votes.has(key) ? "waiting" : votes.get(key) ? "accepted" : "rejected",
+    }));
+    let self = 0;
     for (const [person] of people) {
-      notify(person, result ? { id, result } : {
+      notify(person, {
+        voters, self: self++, result, targetId: poll.target.trackId, kind: poll.kind,
         id, action, yes, needed, total: people.size, name: people.get(by),
         mine: person === by, voted: votes.has(person), ms: deadline - Date.now(),
       });
@@ -35,12 +41,16 @@ export function playbackPoll(members, notify, apply, timeout = 20000) {
     if (!target || !source || (d.target && d.target !== target.trackId)) return;
     if (people.size === 1) return apply(d);
     const toggle = source === target && room.playing !== d.playing;
+    const kind = toggle ? (d.playing ? "play" : "pause") : source === target ? "seek" :
+      d.index === (room.index + 1) % tracks.length ? "skip" : "switch";
+    const song = target.title && target.title !== target.video && !target.title.startsWith("YouTube ·")
+      ? target.title : "Track " + String(d.index + 1).padStart(2, "0");
     const action = toggle ? (d.playing ? "Play" : "Pause") :
       source === target ? "Seek to " + Math.floor(d.position / 60) + ":" +
         String(Math.floor(d.position % 60)).padStart(2, "0") :
-      (d.index === (room.index + 1) % tracks.length ? "Skip to " : "Switch to ") + target.title;
+      (kind === "skip" ? "Skip to " : "Switch to ") + song;
     poll = {
-      id: crypto.randomUUID(), people, by: person, action, toggle,
+      id: crypto.randomUUID(), people, by: person, action, toggle, kind,
       source: source.trackId, target, playing: room.playing, data: { ...d },
       needed: Math.floor(people.size / 2) + 1, votes: new Map([[person, true]]),
       deadline: Date.now() + timeout,

@@ -6,12 +6,12 @@ import { ambient, thumbnail } from "./ambient.js?v=50";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
 import { youtube, readPlaylist } from "./player.js?v=60";
-import { cleanName, cleanParty } from "./names.js?v=26";
+import { cleanName, cleanParty, cleanSong } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=61")).createRooms(notice),
+    : (await import("./rooms.js?v=62")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -487,9 +487,13 @@ let running = 0;
 const showTitle = scrollingText($("title"));
 const showArtist = scrollingText($("artist"));
 let currentVideo, creditRequest, matchedArtist;
+function displayTitle(t, index) {
+  const title = cleanSong(titles.get(t.video)) || cleanSong(t.title);
+  return title && title !== t.video ? title : "Track " + pad(index + 1);
+}
 function showTrack() {
   const t = track();
-  const title = titles.get(t.video) || t.title;
+  const title = displayTitle(t, state.index);
   directory.publish(state, title);
   showTitle(title);
   if (currentVideo !== t.video) {
@@ -510,12 +514,16 @@ function showTrack() {
     showArtist(name);
   }).catch(() => {}).finally(() => clearTimeout(timeout));
 }
-function lookup(video) {
+function lookup(video, priority = false) {
+  if (priority) {
+    const queued = tasks.findIndex(item => item.video === video);
+    if (queued > 0) tasks.unshift(...tasks.splice(queued, 1));
+  }
   if (titles.has(video) && authors.has(video)) return Promise.resolve(titles.get(video));
   if (!requests.has(video)) {
     requests.set(
       video,
-      new Promise((resolve) => tasks.push({ video, resolve })),
+      new Promise(resolve => priority ? tasks.unshift({video, resolve}) : tasks.push({video, resolve})),
     );
     pump();
   }
@@ -541,6 +549,7 @@ async function pump() {
   } catch {
   } finally {
     running--;
+    requests.delete(video);
     resolve(titles.get(video));
     pump();
   }
@@ -648,7 +657,7 @@ function render(rebuild = false) {
       if (!el) {
         el = document.createElement("button");
         el.className = "case";
-        el.ariaLabel = titles.get(t.video) || t.title;
+        el.ariaLabel = displayTitle(t, i);
         el.innerHTML = '<div class="tray"><div class="disc"><span class="art discCover"></span></div></div>';
         el.style.setProperty("--art", art);
         cover(el.querySelector(".discCover"), t);
@@ -683,7 +692,7 @@ function render(rebuild = false) {
       const mark = document.createElement("button");
       mark.className = "mark" + (!a ? " current" : "");
       mark.textContent = pad(i + 1);
-      mark.title = t.title;
+      mark.title = displayTitle(t, i);
       mark.style.left = "calc(50% + " + (d - 0.5) * step + "px)";
       mark.onclick = () => control(i);
       numbers.append(mark);
@@ -710,7 +719,7 @@ function render(rebuild = false) {
     const details = song.children[1];
     const titleLine = details.firstElementChild;
     song.dataset.number = pad(i + 1);
-    titleLine.textContent = t.title;
+    titleLine.textContent = displayTitle(t, i);
     if (state.code) {
       const credit = document.createElement("span");
       credit.className = "credit";
@@ -744,7 +753,7 @@ function render(rebuild = false) {
       const remove = document.createElement("button");
       remove.className = "removeSong";
       remove.title = "Remove from playlist";
-      remove.ariaLabel = "Remove " + t.title;
+      remove.ariaLabel = "Remove " + displayTitle(t, i);
       remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>';
       remove.onclick = () => socket.emit("remove", t.trackId);
       row.append(remove);
@@ -1355,37 +1364,99 @@ function dismissBoot(after) {
   }, delay);
 }
 const pollBox = $("poll");
-let currentPoll, pollTimer;
+let currentPoll, pollTimer, countdown;
 function closePoll() {
   clearTimeout(pollTimer);
+  clearInterval(countdown);
   currentPoll = null;
   pollBox.close();
 }
+function showVoteSong(p) {
+  const i = state.tracks.findIndex(t => t.trackId === p.targetId);
+  const target = state.tracks[i];
+  const song = $("pollSong");
+  song.hidden = !target;
+  if (!target) return;
+  song.textContent = displayTitle(target, i);
+  if (target.video && !titles.has(target.video)) {
+    lookup(target.video, true).then(() => {
+      if (currentPoll === p.id) song.textContent = displayTitle(target, i);
+    });
+  }
+}
+function renderVotes(p) {
+  const rows = (p.voters || []).map(({name, choice}, i) => {
+    const row = document.createElement("li");
+    const person = document.createElement("bdi");
+    person.textContent = cleanName(name) || "Listener";
+    row.append(person);
+    if (i === p.self) {
+      const me = document.createElement("small");
+      me.textContent = "You";
+      row.append(me);
+    }
+    const label = document.createElement("span");
+    const accepted = choice === "accepted", rejected = choice === "rejected";
+    row.className = accepted ? "accepted" : rejected ? "rejected" : "waiting";
+    if (accepted || rejected) label.innerHTML = icon(accepted ? "check" : "close");
+    label.append(accepted ? "Accepted" : rejected ? "Rejected" : p.result ? "No vote" : "Waiting");
+    row.append(label);
+    return row;
+  });
+  $("voters").replaceChildren(...rows);
+}
 pollBox.oncancel = e => e.preventDefault();
 socket.on("poll", p => {
-  if (p.result) {
-    if (currentPoll === p.id) {
-      closePoll();
-      notice(p.result);
-    }
+  if (p.result && currentPoll !== p.id) return;
+  if (p.result && !p.voters) {
+    closePoll();
+    notice(p.result);
     return;
   }
+  const first = currentPoll !== p.id;
   currentPoll = p.id;
-  $("pollBy").textContent = p.mine ? "Your request" : p.name + " asks";
-  $("pollTitle").textContent = p.action + "?";
-  $("pollStatus").textContent = (p.mine ? "Waiting for others to respond…" :
-    p.voted ? "Vote recorded. Waiting for others…" : "Cast your vote.") +
-    " " + p.yes + " of " + p.needed + " approvals";
-  $("ballot").hidden = p.voted;
+  const finished = !!p.result;
+  const count = p.yes + " of " + p.needed + " approvals";
+  const question = {play:"Play this track", pause:"Pause playback", skip:"Skip to next track", switch:"Switch track"};
+  const action = question[p.kind] || (/YouTube ·/.test(p.action) ? "Switch track" : p.action);
+  $("pollBy").textContent = p.mine ? "Your request" : cleanName(p.name) + " asks";
+  $("pollTitle").textContent = finished ? p.result : action + "?";
+  $("voteIcon").innerHTML = icon(finished ? (p.result === "Vote passed" ? "check" : "close") :
+    p.kind === "pause" ? "pause" : p.kind === "play" ? "play" : "forward");
+  $("pollStatus").textContent = count;
+  $("ballot").hidden = finished || p.voted;
+  $("accept").disabled = $("reject").disabled = finished || p.voted;
+  showVoteSong(p);
+  renderVotes(p);
   if (!pollBox.open) pollBox.showModal();
-  $("voteTime").getAnimations().forEach(a => a.cancel());
-  $("voteTime").animate([{transform:"scaleX(" + p.ms / 20000 + ")"}, {transform:"scaleX(0)"}],
-    {duration: Math.max(0, p.ms), fill:"forwards"});
+  if (first) $("voters").scrollTop = 0;
   clearTimeout(pollTimer);
-  pollTimer = setTimeout(closePoll, p.ms + 1000);
+  clearInterval(countdown);
+  const bar = $("voteTime");
+  bar.getAnimations().forEach(a => a.cancel());
+  if (finished) {
+    $("voteSeconds").textContent = "Closed";
+    pollTimer = setTimeout(closePoll, 2200);
+    return;
+  }
+  const remaining = Math.max(0, Math.min(20000, p.ms));
+  const end = performance.now() + remaining;
+  const updateClock = () => {
+    $("voteSeconds").textContent = Math.max(0,Math.ceil((end-performance.now())/1000)) + "s";
+  };
+  updateClock();
+  countdown = setInterval(updateClock, 250);
+  if (!reduced.matches)
+    bar.animate([{transform:"scaleX(" + remaining/20000 + ")"}, {transform:"scaleX(0)"}],
+      {duration:remaining, fill:"forwards"});
+  pollTimer = setTimeout(closePoll, remaining + 1500);
 });
 for (const choice of ["accept", "reject"])
-  $(choice).onclick = () => socket.emit("vote", { id: currentPoll, accept: choice === "accept" });
+  $(choice).onclick = () => {
+    if (!currentPoll) return;
+    $("accept").disabled = $("reject").disabled = true;
+    socket.emit("vote", { id: currentPoll, accept: choice === "accept" });
+  };
 
 function displayVolume(value) {
   $("tapeVolume").value = value;

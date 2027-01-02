@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="./fonts/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/plex.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=61" />
+  <link rel="stylesheet" href="./style.css?v=62" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -173,12 +173,20 @@
       </button>
     </nav>
   </footer>
-  <dialog id="poll" aria-labelledby="pollTitle">
+  <dialog id="poll" aria-labelledby="pollTitle" aria-describedby="pollSong pollStatus">
+    <div class="syncEmblem" aria-hidden="true">
+      <span class="syncRecord"></span><span id="voteIcon"></span>
+    </div>
     <small id="pollBy"></small>
     <h2 id="pollTitle"></h2>
-    <p id="pollStatus" role="status"></p>
-    <div id="ballot"><button id="reject">Reject</button><button class="primary" id="accept">Accept</button></div>
-    <div id="voteTime"></div>
+    <p id="pollSong"></p>
+    <div class="voteReadout"><span id="pollStatus" role="status"></span><span id="voteSeconds"></span></div>
+    <div class="voteRail"><div id="voteTime"></div></div>
+    <ul id="voters" aria-label="Listener votes" aria-live="polite"></ul>
+    <div id="ballot">
+      <button id="reject"><i data-icon="close"></i>Reject</button>
+      <button class="primary" id="accept"><i data-icon="check"></i>Accept</button>
+    </div>
   </dialog>
   <dialog id="modal">
     <button id="close" aria-label="Close"><i data-icon="close"></i></button>
@@ -261,6 +269,6 @@
   <button id="unlock" hidden>Tap to listen</button>
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
-  <script type="module" src="./start.js?v=61"></script>
+  <script type="module" src="./start.js?v=62"></script>
 </body>
 </html>
