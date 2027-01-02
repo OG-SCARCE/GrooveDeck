@@ -5,13 +5,13 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=50";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=57";
+import { youtube, readPlaylist } from "./player.js?v=60";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=56")).createRooms(notice),
+    : (await import("./rooms.js?v=60")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -100,8 +100,17 @@ function control(index = state.index, playing = state.playing, pos = 0) {
 function step(delta) {
   control((state.index + delta + state.tracks.length) % state.tracks.length);
 }
+// The room clock is a sync target. Only the local decoder advances the UI.
+let displayedTime = 0;
+function localTime() {
+  if (!track().video) return position();
+  if (!state.playing || (state.waiting && !localStart())) return state.position;
+  const actual = yt.playhead();
+  if (Number.isFinite(actual)) displayedTime = actual;
+  return displayedTime;
+}
 function playControl() {
-  if (state.playing && yt.isBlocked()) return { action: "unlock", label: "Play on this device" };
+  if (track().video && state.playing && yt.isBlocked()) return { action: "unlock", label: "Play on this device" };
   if (state.playing && state.held && !localStart())
     return { action: "wait", label: "Waiting for playback to resume" };
   return state.playing ? { action: "pause", label: "Pause" } : { action: "play", label: "Play" };
@@ -120,7 +129,7 @@ function toggle() {
   const {action} = playControl();
   if (action === "unlock") return yt.unlock();
   if (action === "wait") return;
-  control(state.index, !state.playing, position());
+  control(state.index, !state.playing, state.count === 1 ? localTime() : position());
 }
 const myDelay = () => state.delays?.[state.selfIndex];
 const locallyDelayed = () => ["ad","loading"].includes(myDelay());
@@ -205,7 +214,7 @@ audio.onended = () => {
 };
 audio.onerror = () => notice("Cannot play this audio file");
 setInterval(() => {
-  if (state.code && track().video && socket.connected) yt.check();
+  if (track().video && (!state.code || socket.connected)) yt.check();
   if (state.code && state.playing && socket.connected) sync();
 }, 250);
 let sampleClock = roomClock();
@@ -400,6 +409,8 @@ function apply(s) {
   const added =
     s.code && s.code === state.code && s.tracks.length > state.tracks.length;
   if (s.at !== state.at || s.position !== state.position) yt.resetCheck();
+  if (s.at !== state.at || s.position !== state.position || !s.playing || s.waiting)
+    displayedTime = s.position;
   state = s;
   if (added)
     notice(
@@ -458,6 +469,7 @@ function apply(s) {
     lastBeat = 0;
     lastColor = "";
     loaded = sourceKey;
+    displayedTime = s.position;
     ambient(t);
     $("videoDock").style.setProperty("--cover", t.video ? "url(" + thumbnail(t.video) + ")" : "none");
     audio.pause();
@@ -839,15 +851,15 @@ function animateBeat() {
   if (now - lastDraw < 25 || !width) return;
   lastDraw = now;
   const moving = !reduced.matches && !yt.isBlocked() && state.playing && ((!state.waiting && !state.held) || localStart()) &&
-    !locallyDelayed() && (track().video || (!audio.paused && audio.readyState >= 3));
-  const spinning = !!moving && (!track().video || yt.isPlaying());
+    !locallyDelayed() && (track().video ? yt.isPlaying() : !audio.paused && audio.readyState >= 3);
+  const spinning = !!moving;
   $("queue").classList.toggle("rolling", spinning);
   levels.classList.toggle("active", spinning);
   if (!$("videoDock").hidden) {
     const motor = !!moving;
     const panel = $("videoDock");
     if (panel.classList.contains("rolling") !== motor) panel.classList.toggle("rolling", motor);
-    const angle = (6 + (videoLength ? Math.min(1, position() / videoLength) * 13 : 0)).toFixed(1) + "deg";
+    const angle = (6 + (videoLength ? Math.min(1, displayedTime / videoLength) * 13 : 0)).toFixed(1) + "deg";
     if ($("tonearm").style.getPropertyValue("--angle") !== angle)
       $("tonearm").style.setProperty("--angle", angle);
   }
@@ -855,7 +867,7 @@ function animateBeat() {
   if (!moving && energy < .01 && color === lastColor) return;
   lastColor = color;
   energy += ((moving ? 1 : 0) - energy) * .24;
-  if (moving) lastBeat = beatAt(activeTempo, track().video ? position() : audio.currentTime);
+  if (moving) lastBeat = beatAt(activeTempo, track().video ? displayedTime : audio.currentTime);
   const beat = lastBeat;
   const middle = width / 2;
   pen.clearRect(0,0,width,32);
@@ -888,7 +900,7 @@ function tick() {
   animateBeat();
   const seek = $("seek");
   if (!seeking) {
-    const next = seek.disabled ? 0 : position();
+    const next = seek.disabled ? 0 : localTime();
     if (Math.abs(+seek.value - next) >= .05) seek.value = next;
   }
   const elapsed = time(+seek.value);
@@ -1379,7 +1391,7 @@ window.addEventListener("pagehide", () => {
     try {
       remember({
         ...state,
-        position: !state.waiting && state.playing ? yt.playhead() ?? position() : position(),
+        position: state.count === 1 ? localTime() : yt.playhead() ?? position(),
         at: Date.now(),
         waiting: state.waiting && !localStart(),
       });

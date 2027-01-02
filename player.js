@@ -138,7 +138,16 @@ export function youtube({
     const id = player.getVideoData?.()?.video_id;
     return !id || id === selected;
   }
+  // A restored iframe can stay paused/unstarted without a denial event.
+  // Release the in-flight request so the main Play button can retry it.
+  let pendingSince;
   function check() {
+    if (playing() && ready && !failed && !blocked && !finished && !calibrating() &&
+        (requested || switching) && !hold() && currentVideo() &&
+        [-1, 2, 5].includes(player.getPlayerState())) {
+      pendingSince ??= Date.now();
+      if (Date.now() - pendingSince >= 750) return pauseHere();
+    } else pendingSince = undefined;
     if (!shared() || !playing()) return resetCheck();
     if (calibrating()) return;
     const delay = hold();
@@ -186,6 +195,7 @@ export function youtube({
   // GrooveDeck's explicit transport controls should request a room pause.
   let retryTimer, retried = false, denied = false;
   function resetAttempt() {
+    pendingSince = undefined;
     clearTimeout(retryTimer);
     retryTimer = undefined;
     retried = denied = false;
@@ -206,6 +216,7 @@ export function youtube({
     }, 200);
   }
   function pauseHere(autoplay = false) {
+    pendingSince = undefined;
     denied = autoplay;
     switching = requested = false;
     blocked = true;
@@ -241,7 +252,6 @@ export function youtube({
     const delay = hold();
     if (!playing()) {
       resetAttempt();
-      fresh = false;
       requested = false;
       if (status === 1 || status === 3) player.pauseVideo();
       blocked = false;
@@ -374,7 +384,7 @@ export function youtube({
                 playbackChanged();
                 resetCheck();
                 const live = reference();
-                if (!waiting() && Math.abs(player.getCurrentTime() - live) > tolerance)
+                if (!hold() && Math.abs(player.getCurrentTime() - live) > tolerance)
                   player.seekTo(live, true);
                 report(hold() ? "aligning" : "syncing");
               }
@@ -405,6 +415,11 @@ export function youtube({
   // Retry inside the local click gesture, without sending a room control.
   function unlock() {
     if (blocked && ready && !failed && playing()) {
+      // Run synchronously inside the user's click. Keep the local Play
+      // action available until the actual iframe reports playback.
+      switching = false;
+      requested = true;
+      resetCheck();
       player.playVideo();
     }
   }
@@ -422,7 +437,7 @@ export function youtube({
     sync();
   }
   function isPlaying() {
-    return ready && !failed && !switching && !finished && player?.getPlayerState() === 1;
+    return ready && !failed && !blocked && !switching && !finished && player?.getPlayerState() === 1;
   }
   const playhead = () => !interruption && isPlaying() && currentVideo() ? player.getCurrentTime() : undefined;
   // Start the API request on the Join/Create gesture. The browser still

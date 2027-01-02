@@ -373,15 +373,15 @@ export function createRooms(notice) {
         }
         ready();
         if (saved && tracks[saved.index]) {
-          const elapsed =
-            saved.playing && !saved.waiting
-              ? (Date.now() - saved.at) / 1000
-              : 0;
+          // A solo listener has no other running player to catch up with.
+          // Keep the saved checkpoint until the iframe confirms PLAYING.
+          const live = saved.shared !== false && saved.playing && !saved.waiting;
+          const elapsed = live ? (Date.now() - saved.at) / 1000 : 0;
           control({
             index: saved.index,
             playing: saved.playing,
             position: saved.position + elapsed,
-          }, saved.playing && !saved.waiting);
+          }, live);
         } else broadcast();
         return;
       }
