@@ -47,6 +47,20 @@ export function ambient(track) {
         w / 3, h / 3, 0, 0, 32, 32);
     }
     const hue = dominantHue(ctx.getImageData(0, 0, 32, 32).data);
+    // Blur the 32px sample once, before scaling it to fill the viewport.
+    ctx.save();
+    ctx.filter = "blur(2px) saturate(1.65)";
+    ctx.globalCompositeOperation = "copy";
+    ctx.drawImage(next, 0, 0);
+    ctx.filter = "none";
+    const falloff = ctx.createRadialGradient(16,16,0,16,16,22.63);
+    falloff.addColorStop(.15, "#000");
+    falloff.addColorStop(.68, "#0003");
+    falloff.addColorStop(.85, "transparent");
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.fillStyle = falloff;
+    ctx.fillRect(0, 0, 32, 32);
+    ctx.restore();
     document.body.style.setProperty("--hue", hue);
     document.body.classList.add("themed");
     layers[current].classList.remove("active");

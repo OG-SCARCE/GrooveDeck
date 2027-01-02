@@ -2,7 +2,7 @@ import { roomClock } from "./sync.js?v=40";
 import { partyDirectory } from "./parties.js?v=27";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
 import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
-import { ambient, thumbnail } from "./ambient.js?v=18";
+import { ambient, thumbnail } from "./ambient.js?v=50";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
 import { youtube, readPlaylist } from "./player.js?v=45";
@@ -24,7 +24,9 @@ const paths = {
   play: "M6 4l13 8-13 8z",
   pause: "M6 5h4v14H6zM14 5h4v14h-4z",
   lock: "M6 10V7a6 6 0 0 1 12 0v3M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm7 5v2",
-  copy: "M9 9h11v12H9zM5 16H3V3h11v2",
+  copy: "M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2",
+  exit: "M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11m-4-4 4 4-4 4",
+  listeners: "M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 6.7M18 14a5 5 0 0 1 4 5v1",
 };
 const icon = (k) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="${["back", "forward", "play", "pause"].includes(k) ? "currentColor" : "none"}"><path d="${paths[k]}"/></svg>`;
@@ -423,7 +425,7 @@ function apply(s) {
     $("invite").textContent = s.code;
     $("invite").insertAdjacentHTML("beforeend", icon("copy"));
     $("members").textContent = s.count + " listening";
-    if (s.locked) $("members").insertAdjacentHTML("beforeend", icon("lock"));
+    $("members").insertAdjacentHTML("afterbegin", icon(s.locked ? "lock" : "listeners"));
     $("members").ariaLabel = s.count + " listening" + (s.locked ? ", room locked" : "");
     $("hostBadge").hidden = !s.isHost;
     if ($("listeners").open) renderListeners();
@@ -582,7 +584,30 @@ function tune(index, count, step, reset) {
   rulerIndex = index;
   numbers.replaceChildren();
 }
+// Keep the quick thumbnail visible until the sharper image has decoded.
+// Missing resolutions sometimes return a tiny placeholder with HTTP 200.
+async function sharpenCase(el, video) {
+  if (!video || el.dataset.sharp) return;
+  el.dataset.sharp = "pending";
+  const surface = el.querySelector(".discCover");
+  for (const variant of ["maxresdefault", "sddefault"]) {
+    const img = new Image();
+    img.decoding = "async";
+    img.fetchPriority = el.dataset.offset === "0" ? "high" : "low";
+    img.src = thumbnail(video).replace("hqdefault", variant);
+    try { await img.decode(); } catch { continue; }
+    if (!el.isConnected) return;
+    if (img.naturalWidth < 600) continue;
+    surface.style.backgroundSize = img.naturalWidth / img.naturalHeight > 1.6 ? "cover" : "auto 135%";
+    surface.style.backgroundImage = "url(" + img.src + ")";
+    el.dataset.sharp = variant;
+    return;
+  }
+  el.dataset.sharp = "hqdefault";
+}
+
 let lastCaseSize;
+const cases = new Map();
 function render(rebuild = false) {
   const shelf = Boolean(state.code);
   const stage = $("stage"),
@@ -594,7 +619,11 @@ function render(rebuild = false) {
     rw = ruler.clientWidth || 1,
     step = Math.min(145, rw / (rw < 720 ? 5 : 10));
   // Rasterize the jewel case at higher resolution before the perspective transform.
-  const resolution = window.devicePixelRatio >= 2 ? 1.5 : 2;
+  // Limit layer memory on high-DPI phones. Keep one extra case offscreen
+  // on each side so the next slide starts with a composited neighbour.
+  const resolution = shelf ? Math.max(1, Math.min(1.25, 900 / Math.max(1, size * devicePixelRatio)))
+    : devicePixelRatio >= 2 ? 1.5 : 2;
+  const radius = shelf ? Math.min(6, Math.max(2, Math.ceil(w / Math.max(1, size * 0.79)))) : 6;
   const resized = lastCaseSize !== size;
   lastCaseSize = size;
   if (resized) stage.classList.add("resizing");
@@ -602,8 +631,9 @@ function render(rebuild = false) {
   stage.style.setProperty("--size", Math.round(size * resolution) + "px");
   ruler.style.setProperty("--step", step + "px");
   tune(state.index, n, step, rebuild);
-  $("queue").replaceChildren();
-  if (rebuild) stage.replaceChildren();
+  const queue = $("queue");
+  if (rebuild) queue.replaceChildren();
+  const keep = new Set();
   state.tracks.forEach((t, i) => {
     let d = i - state.index;
     if (d > n / 2) d -= n;
@@ -611,49 +641,69 @@ function render(rebuild = false) {
     const a = Math.abs(d),
       sign = Math.sign(d),
       art = (t.art % 3) * 50 + "% " + Math.floor(t.art / 3) * 50 + "%";
-    let el = stage.children[i];
-    // A case wrapping from one end to the other must not fly across the deck.
-    if (el && Math.abs(d - Number(el.dataset.offset)) > Math.max(3, n / 2)) {
-      const replacement = el.cloneNode(true);
-      el.replaceWith(replacement);
-      el = replacement;
-      el.onclick = () => (i === state.index ? toggle() : control(i));
+    const key = t.trackId || t.src;
+    if (a <= radius) {
+      keep.add(key);
+      let el = cases.get(key);
+      // Recreate only the wrapping case, never animate it across the centre.
+      if (el && Math.abs(d - Number(el.dataset.offset)) > Math.max(2, n / 2)) {
+        el.remove();
+        el = null;
+      }
+      if (!el) {
+        el = document.createElement("button");
+        el.className = "case";
+        el.ariaLabel = titles.get(t.video) || t.title;
+        el.innerHTML = '<div class="tray"><div class="disc"><span class="art discCover"></span></div></div>';
+        el.style.setProperty("--art", art);
+        cover(el.querySelector(".discCover"), t);
+        el.onclick = () => {
+          const index = Number(el.dataset.index);
+          if (index === state.index) toggle(); else control(index);
+        };
+        cases.set(key, el);
+        stage.append(el);
+      }
+      el.dataset.index = i;
+      el.dataset.offset = d;
+      const x = sign * (shelf ? 0.735 + (a - 1) * 0.395 : 0.755 + (a - 1) * 0.455);
+      const y = shelf ? 0 : Math.sin(d * 0.7) * 0.19;
+      const scale = (d ? (shelf ? 0.72 : Math.max(.52, .87 - a * .047)) : 1) / resolution;
+      const angles = shelf
+        ? "rotateY(" + sign * 59 + "deg)"
+        : "rotateZ(" + (d ? -10 + 5 * Math.cos(d * 1.7) : -6) + "deg) rotateY(" +
+          (d ? -52 - a * 3 : -12) + "deg) rotateX(" + (d ? -10 * Math.sin(d) : 5) + "deg)";
+      el.style.transform = "translate3d(-50%,-50%,0) translate3d(" + Math.round(x * size) + "px," +
+        Math.round(y * size) + "px,0) perspective(" + (shelf ? 2200 : 1050) + "px) " +
+        angles + " scale(" + scale + ")";
+      el.style.zIndex = 100 - a;
+      if (shelf) {
+        const edge = (w / 2 - Math.abs(x * size)) / size;
+        el.style.opacity = !a ? 1 : Math.min(1, Math.max(.12, .48 + edge * 2.6));
+      }
+      el.classList.toggle("selected", !a);
+      if (shelf && a < radius) sharpenCase(el, t.video);
     }
-    if (!el) {
-      el = document.createElement("button");
-      el.className = "case";
-      el.ariaLabel = t.title;
-      el.innerHTML = '<div class="tray"><div class="disc"><span class="art discCover"></span></div></div>';
-      el.style.setProperty("--art", art);
-      el.onclick = () => (i === state.index ? toggle() : control(i));
-      cover(el.querySelector(".discCover"), t);
-      stage.append(el);
+    if (a <= 1 + rw / (2 * step)) {
+      const mark = document.createElement("button");
+      mark.className = "mark" + (!a ? " current" : "");
+      mark.textContent = pad(i + 1);
+      mark.title = t.title;
+      mark.style.left = "calc(50% + " + (d - 0.5) * step + "px)";
+      mark.onclick = () => control(i);
+      numbers.append(mark);
     }
-    el.dataset.offset = d;
-    const x = sign * (shelf
-      ? 0.735 + (a - 1) * 0.395
-      : 0.755 + (a - 1) * 0.455);
-    const y = shelf ? 0 : Math.sin(d * 0.7) * 0.19;
-    const values = {
-      x: x * size + "px",
-      y: y * size + "px",
-      z: (shelf ? 0 : d ? -10 + 5 * Math.cos(d * 1.7) : -6) + "deg",
-      ry: (d ? (shelf ? sign * 61 : -52 - a * 3) : shelf ? 0 : -12) + "deg",
-      rx: (shelf ? 0 : d ? -10 * Math.sin(d) : 5) + "deg",
-      s: (d ? (shelf ? 0.72 : Math.max(.52, .87 - a * .047)) : 1) / resolution,
-    };
-    for (const [k, v] of Object.entries(values))
-      el.style.setProperty("--" + k, v);
-    el.style.zIndex = 100 - a;
-    el.classList.toggle("selected", !a);
-    el.hidden = a > 6;
-    const mark = document.createElement("button");
-    mark.className = "mark" + (!a ? " current" : "");
-    mark.textContent = pad(i + 1);
-    mark.title = t.title;
-    mark.style.left = "calc(50% + " + (d - 0.5) * step + "px)";
-    mark.onclick = () => control(i);
-    if (a <= 1 + rw / (2 * step)) numbers.append(mark);
+    const label = !a ? "Now" : i === state.index + 1 ? "Up next" : t.request ? "Request" : "Playlist";
+    if (!rebuild) {
+      if (a <= 1 || Math.abs(i - lastIndex) <= 1) {
+        const existing = queue.children[i]?.firstElementChild;
+        if (existing) {
+          existing.classList.toggle("on", !a);
+          if (state.code) existing.lastElementChild.textContent = label;
+        }
+      }
+      return;
+    }
     const song = document.createElement("button");
     song.className = "song" + (!a ? " on" : "");
     song.innerHTML =
@@ -673,20 +723,13 @@ function render(rebuild = false) {
       credit.title = credit.textContent;
       details.append(credit);
     }
-    if (state.code)
-      song.children[2].textContent =
-        i === state.index
-          ? "Now"
-          : i === state.index + 1
-            ? "Up next"
-            : t.request
-              ? "Request"
-              : "Playlist";
+    if (state.code) song.children[2].textContent = label;
     if (t.video && (t.title.startsWith("YouTube ·") || !authors.has(t.video)))
       lookup(t.video).then((title) => {
         if (title && song.isConnected) {
           titleLine.textContent = pad(i + 1) + "  " + title;
-          el.ariaLabel = title;
+          const visible = cases.get(key);
+          if (visible) visible.ariaLabel = title;
           if (track().src === t.src) {
             showTrack();
             refreshTempo();
@@ -712,6 +755,12 @@ function render(rebuild = false) {
     }
     $("queue").append(row);
   });
+  for (const [key, el] of cases) {
+    if (!keep.has(key)) {
+      el.remove();
+      cases.delete(key);
+    }
+  }
   if (resized) {
     // Commit the new widths and offsets together before animating again.
     void stage.offsetWidth;
@@ -830,9 +879,14 @@ function animateBeat() {
 function tick() {
   animateBeat();
   const seek = $("seek");
-  if (!seeking) seek.value = seek.disabled ? 0 : position();
-  $("elapsed").textContent = time(+seek.value);
-  seek.style.setProperty("--p", (100 * seek.value) / seek.max + "%");
+  if (!seeking) {
+    const next = seek.disabled ? 0 : position();
+    if (Math.abs(+seek.value - next) >= .05) seek.value = next;
+  }
+  const elapsed = time(+seek.value);
+  if ($("elapsed").textContent !== elapsed) $("elapsed").textContent = elapsed;
+  const progress = ((100 * seek.value) / seek.max || 0).toFixed(2) + "%";
+  if (seek.style.getPropertyValue("--p") !== progress) seek.style.setProperty("--p", progress);
   requestAnimationFrame(tick);
 }
 let startX,
