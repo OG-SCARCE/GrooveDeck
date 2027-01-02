@@ -1397,47 +1397,6 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   #resync:hover svg {animation:spinVinyl 1.5s linear infinite}
 }
 
-#installApp {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  color: var(--accent);
-}
-#installApp:hover svg { transform: translateY(2px); }
-#installGuide form button { float:right; width:32px; height:32px; padding:0; font-size:20px }
-#installGuide img { border-radius:14px }
-#installGuide h2 { margin:14px 0 8px }
-#installGuide p, #installGuide section { color:var(--dim); line-height:1.5 }
-#installGuide section { border-top:1px solid var(--line); padding-top:14px; margin-top:14px }
-#installGuide h3 { color:var(--accent); margin:0 0 6px; font-size:15px }
-#installGuide b { color:var(--ink) }
-#nativeInstall { margin-top:18px; width:100% }
-@media(max-width:900px), (max-height:500px) {
-  #installApp { width:30px; height:30px; flex-shrink:0 }
-}
-
-#installGuide { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; }
-#getApk {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 12px;
-  background: var(--ink);
-  color: var(--bg);
-  border-radius: 30px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: opacity .2s ease;
-}
-#getApk:hover { opacity: .85; }
-#getApk:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-#apkGuide small { display: block; text-align: center; margin: 8px 0 14px; }
-@media (max-width: 360px) {
-  #installGuide { padding: 18px; }
-}
-
 /* A single room capsule follows the theme switch at the right edge. */
 #room {
   --divider: color-mix(in srgb, var(--ink) 16%, transparent);
@@ -1513,40 +1472,22 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   #room button { height:30px; }
 }
 
-#appMode {
-  --mode-color: #ff804d;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: 10px;
-  padding: 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--mode-color) 27%, transparent);
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--mode-color) 9%, transparent);
-  color: var(--ink);
-  font: 500 11px/1.15 Arial, sans-serif;
-  letter-spacing: 0;
-  white-space: nowrap;
+#boot.desktopOnly .bootLine { display:none }
+.desktopOnly #bootStatus {
+  max-width:min(310px,85vw);
+  font: 15px/1.55 system-ui,sans-serif;
+  text-align:center;
+  letter-spacing:normal;
+  text-transform:none;
+  color:#c5c5c9;
 }
-#appMode[data-browser="webview"] { --mode-color: #54a4fb; }
-#appMode::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--mode-color);
+#getBrave {
+  margin-top:6px;
+  border-radius:28px;
+  padding:13px 22px;
+  background:#fafafa;
+  color:#101010;
+  font:600 14px system-ui,sans-serif;
+  text-decoration:none;
 }
-@media (max-width: 390px) {
-  #appMode { font-size: 10px; margin-left: 5px; padding: 4px 6px; gap: 4px; }
-}
-@media (max-width: 345px), (orientation: landscape) and (max-height: 540px), (min-width: 721px) and (max-width: 865px) {
-  header strong:has(#appMode:not([hidden])) {
-    display: grid;
-    grid-template-columns: max-content max-content max-content;
-    grid-template-rows: auto auto;
-    position: relative;
-    margin-right: 0;
-  }
-  header strong:has(#appMode:not([hidden])) svg { grid-row: span 2; }
-  #appMode { grid-column: 2/-1; justify-self: start; padding: 0; margin: 0; font-size: 10px; background: none; border: none; }
-}
+#getBrave:hover { background:#ffb570 }

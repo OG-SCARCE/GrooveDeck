@@ -105,7 +105,12 @@ export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
       if (!round && room.waiting) prepareStart(room, now);
       const delayed = value => ["blocked","error","ad","loading"].includes(value);
       if (!round && ids.some(id => !bypassed.has(id) && delayed(states.get(id)))) {
-        if (!room.waiting) room.position += Math.max(0, now - room.at) / 1000;
+        // A pre-roll is only visible after the shared start. Keep the
+        // opening intact for everyone, including the listener who missed it.
+        const elapsed = Math.max(0, now - room.at) / 1000;
+        const preRoll = room.position === 0 && elapsed < 1.6 &&
+          ids.some(id => !bypassed.has(id) && ["loading", "ad", "blocked"].includes(states.get(id)));
+        if (!room.waiting && !preRoll) room.position += elapsed;
         room.at = now;
         room.waiting = true;
         round = crypto.randomUUID();

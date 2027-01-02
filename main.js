@@ -5,13 +5,13 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=50";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=55";
+import { youtube, readPlaylist } from "./player.js?v=56";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=55")).createRooms(notice),
+    : (await import("./rooms.js?v=56")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -367,7 +367,7 @@ function leave() {
   stopRetry();
   forget(state.code);
   socket.emit("leave");
-  history.replaceState(history.state?.braveTab ? { braveTab: true } : null, "", location.pathname);
+  history.replaceState(null, "", location.pathname);
   apply(solo());
 }
 let startTimer;
@@ -405,7 +405,7 @@ function apply(s) {
   $("lobby").hidden = !!s.code;
   if (s.code) {
     history.replaceState(
-      { room: s.code, braveTab: !!history.state?.braveTab },
+      { room: s.code },
       "",
       location.pathname + "?room=" + s.code,
     );
@@ -897,7 +897,6 @@ $("stage").onwheel = (e) => {
   }
 };
 window.onkeydown = (e) => {
-  if ($("installGuide").open) return;
   if (
     $("listeners").open ||
     $("kickConfirm").open || $("poll").open ||

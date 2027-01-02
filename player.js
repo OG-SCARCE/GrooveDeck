@@ -48,12 +48,12 @@ export function youtube({
   function setVolume(value) {
     localVolume = Math.max(0, Math.min(100, value));
     if (!ready || failed) return;
-    if (!probeMuted && localVolume && player.isMuted?.()) player.unMute?.();
+    if (localVolume && player.isMuted?.()) player.unMute?.();
     player.setVolume?.(localVolume);
   }
   function volume() {
     if (!ready || failed) return localVolume ?? 100;
-    return !probeMuted && player.isMuted?.() ? 0 : player.getVolume?.() ?? localVolume ?? 100;
+    return player.isMuted?.() ? 0 : player.getVolume?.() ?? localVolume ?? 100;
   }
   let player,
     fresh = false,
@@ -81,47 +81,35 @@ export function youtube({
     lastSent = now;
     reportDelay(reason);
   }
-  // CUED only means the poster is available. Verify that the selected
-  // playhead actually advances, then park it at the shared checkpoint.
-  let probeMuted = false, probeTime;
-  function silenceProbe() {
-    if (!probeMuted && player.mute && !player.isMuted?.()) {
-      probeMuted = true;
-      player.mute();
-    }
-  }
-  function restoreSound() {
-    probeTime = undefined;
-    if (probeMuted && localVolume !== 0) player?.unMute?.();
-    probeMuted = false;
-  }
+  // Cue exactly once. Never play a muted preview to test readiness.
+  // During a real stall, leave the affected iframe running until the
+  // selected song progresses. Other listeners park at the shared time.
+  let stalledTime;
   function prepare(status, delay) {
     if (blocked) return report("blocked");
     if (!currentVideo()) return;
     if (status === 3) {
-      silenceProbe();
       if (delay === "ready") report("aligning");
       return;
     }
     if (status === 1) {
-      if (!heardCurrent || delay === "loading" || delay === "ad") {
-        silenceProbe();
+      if (stalledTime != null) {
         const time = player.getCurrentTime();
         if (!Number.isFinite(time)) return;
-        if (probeTime == null || time < probeTime) probeTime = time;
-        if (time - probeTime < 0.05) return;
-        heardCurrent = true;
+        if (time < stalledTime) stalledTime = time;
+        if (time - stalledTime < 0.02) return;
       }
+      stalledTime = undefined;
+      heardCurrent = true;
       requested = false;
       player.pauseVideo();
       return;
     }
-    if (status === 5 || (status === 2 && !heardCurrent)) {
-      if (!requested) {
-        silenceProbe();
-        requested = true;
-        player.playVideo();
-      }
+    if (status === 5) {
+      // A pending play request may still be waiting on a pre-roll.
+      if (requested && delay === "loading") return;
+      requested = false;
+      if (delay !== "ready") report("ready");
       return;
     }
     if (status !== 2) {
@@ -132,8 +120,7 @@ export function youtube({
       }
       return;
     }
-    restoreSound();
-    interruption = undefined;
+    stalledTime = interruption = undefined;
     requested = false;
     const diff = Math.abs(player.getCurrentTime() - position());
     if (diff <= 0.025 || (lastSeek && diff <= tolerance && Date.now() - lastSeek >= 800)) {
@@ -174,7 +161,8 @@ export function youtube({
     lastTime = time;
     if (!moving) {
       stalledAt ??= now;
-      if (now - stalledAt >= 1000) {
+      if (now - stalledAt >= (status === 3 ? 500 : 1000)) {
+        if (status === 1 && Number.isFinite(time)) stalledTime ??= time;
         interruption ??= "loading";
         report(interruption);
       }
@@ -184,7 +172,7 @@ export function youtube({
 
     const target = reference();
     if (interruption) {
-      interruption = undefined;
+      stalledTime = interruption = undefined;
       requested = true;
       if (!waiting()) {
         const seek = drift.target(performance.now(), time, target, player.getDuration(), false, true);
@@ -197,7 +185,6 @@ export function youtube({
   // The iframe cannot distinguish a system pause from a tap. Only
   // GrooveDeck's explicit transport controls should request a room pause.
   function pauseHere(autoplay = false) {
-    restoreSound();
     switching = requested = false;
     blocked = true;
     playbackChanged();
@@ -206,7 +193,7 @@ export function youtube({
   function foreground() {
     if (document.hidden || !ready || failed || !playing() ||
         finished || hold() || !currentVideo()) return;
-    // Mobile browsers may suspend JS before delivering the pause event.
+    // A background tab may suspend JS before delivering the pause event.
     if (!blocked && player.getPlayerState() === 2 && (requested || switching)) pauseHere();
     if (blocked) unlock();
   }
@@ -231,7 +218,6 @@ export function youtube({
     if (length > 0) duration(length);
     const delay = hold();
     if (!playing()) {
-      restoreSound();
       fresh = false;
       requested = false;
       if (status === 1 || status === 3) player.pauseVideo();
@@ -254,7 +240,6 @@ export function youtube({
       drift.reset();
       return prepare(status, delay);
     }
-    restoreSound();
     if (blocked || status === 3) return;
     // A delayed or missing end event must not strand the queue. Confirm
     // playback first so a stale ENDED state cannot skip a new selection.
@@ -280,8 +265,8 @@ export function youtube({
     }
   }
   async function select(id, rebuild = false) {
-    restoreSound();
     resetCheck();
+    stalledTime = undefined;
     joiningLive = fresh = false;
     selected = id;
     heardCurrent = switching = finished = false;
@@ -396,7 +381,6 @@ export function youtube({
   // Retry inside the local click gesture, without sending a room control.
   function unlock() {
     if (blocked && ready && !failed && playing()) {
-      if (hold() && !heardCurrent) silenceProbe();
       player.playVideo();
     }
   }
@@ -406,7 +390,7 @@ export function youtube({
     blocked = requested = finished = false;
     drift.reset();
     if (interruption) {
-      interruption = undefined;
+      stalledTime = interruption = undefined;
       report("syncing");
     }
     if (!waiting() && reference() < player.getDuration()) player.seekTo(reference(), true);
