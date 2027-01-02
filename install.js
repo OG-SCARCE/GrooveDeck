@@ -6,7 +6,7 @@ const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const android = /Android/.test(navigator.userAgent);
 let promptEvent;
-let installed = false;
+let installed = new URLSearchParams(location.search).get("app") === "android";
 
 function refresh() {
   const inApp = installed || standalone.matches || navigator.standalone;
