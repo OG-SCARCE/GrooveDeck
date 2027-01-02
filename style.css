@@ -2005,67 +2005,166 @@ body.home {
 }
 
 
-/* The stage and the mounted player share one row. Keep the iframe in place. */
-body:not(.home) #deck:has(#videoDock:not([hidden])) {
-  grid-template-columns:minmax(0,1fr);
-  grid-template-rows:minmax(0,1fr);
-  gap:0;padding:0;
+@font-face {
+  font-family:"Great Vibes";
+  src:url("./fonts/great-vibes.woff2") format("woff2");
+  font-display:swap;
 }
-#stage.shelf {grid-area:1/1;isolation:isolate}
-#deck:has(#videoDock:not([hidden])) #stage.shelf .selected {visibility:hidden}
-body:not(.home) #videoDock {
-  --screen-size:clamp(200px,min(24vw,37vh),244px);
-  grid-area:1/1;place-self:center;
-  width:calc(var(--screen-size) + 134px);
-  position:relative;z-index:1;perspective:950px;
+.scriptLabel,.volumeIcon {display:none}
+body.recordRoom {
+  --accent:#ff804e;--gutter:3.35vw;--time-edge:calc(var(--gutter) + 4ch + 15px);
+  --sleeve:clamp(200px,min(24vw,38dvh),470px);
+  grid-template-rows:10.8% 19.6% minmax(0,1fr) 10.8% 12.5%;
+  background:radial-gradient(ellipse at 51% 48%,#36160985,transparent 58%),#050504;
 }
-body:not(.home) .miniDeck {
-  grid-template-columns:var(--screen-size) minmax(0,1fr);
-  gap:12px;padding:9px;margin:0;border:1px solid #ffffff45;
+.recordRoom.light {--accent:#bb4717;background:#f7f2eb}
+.recordRoom header {padding-inline:var(--gutter)}
+.recordRoom #room #invite {color:var(--accent)}
+.recordRoom:not(.light) .ambient.active {opacity:.085}
+
+.recordRoom #room {background:var(--surface)}
+.recordRoom .meta {display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;z-index:2;gap:.3vh;pointer-events:none}
+.recordRoom .meta div {display:contents}
+.recordRoom .meta :is(.levels,#num) {display:none}
+.recordRoom .scriptLabel {
+  display:block;color:#ff823d;font:400 clamp(26px,5.7dvh,75px)/1.25 "Great Vibes",cursive;
+  text-shadow:0 0 11px #ff631b88,0 0 32px #fd460350;
 }
-body:not(.home) .miniDeck #screen {
-  width:var(--screen-size);height:var(--screen-size);
+.recordRoom.light .scriptLabel {color:var(--accent)}
+.recordRoom #title,.recordRoom #artist {width:max-content;max-width:80vw;margin:0;pointer-events:auto}
+.recordRoom #title {font:700 clamp(32px,8.8dvh,122px)/1.08 var(--ui);letter-spacing:-.045em}
+.recordRoom #artist {order:3;color:color-mix(in srgb,var(--ink) 70%,transparent);font:400 clamp(16px,3dvh,38px)/1.2 var(--ui)}
+.recordRoom #title>span,.recordRoom #artist>span {padding:0 .04em}
+.recordRoom #deck:has(#videoDock:not([hidden])) {grid-template-columns:100%;grid-template-rows:minmax(0,1fr);gap:0;padding:0}
+.recordRoom #stage.shelf {grid-area:1/1;isolation:isolate}
+.recordRoom #stage .selected {visibility:hidden}
+.roomWaves,.recordRoom .soundField>use {display:none}
+.recordRoom .roomWaves {display:block}
+.recordRoom .soundField {width:112%;left:-6%;height:76%;top:14%;color:#ff813d;opacity:.15;stroke-width:1.8;mask-image:linear-gradient(transparent,#000 18% 74%,transparent 91%)}
+.recordRoom #videoDock {
+  grid-area:1/1;place-self:center;position:relative;z-index:1;
+  width:calc(var(--sleeve) * 1.6);height:var(--sleeve);
 }
-body:not(.home) .miniDeck #screen #frame {height:100%}
-body:not(.home) .turntable {flex-direction:column;gap:6px;padding:0;min-width:0}
-body:not(.home) .plinth {width:min(100%,102px)}
-body:not(.home) .miniControls {width:100%;flex:none;gap:5px}
-body:not(.home) #videoDock::before,body:not(.home) #videoDock::after {
-  content:"";position:absolute;inset:0;border-radius:20px;
-  pointer-events:none;z-index:-1;opacity:.24;
-  box-shadow:0 0 18px var(--accent),0 0 55px var(--accent);
+.recordRoom .miniDeck {display:block;position:absolute;inset:0;padding:0;margin:0;background:none;box-shadow:none}
+.recordRoom .miniDeck::before,.recordRoom .armAssembly,.recordRoom .plinth::after {display:none}
+.recordRoom .miniDeck #screen {
+  position:absolute;left:0;top:0;width:var(--sleeve);height:var(--sleeve);transform:rotate(-4.5deg);
+  border-radius:4%;z-index:2;box-shadow:0 8px 22px #0006,0 0 70px color-mix(in srgb,hsl(var(--hue,218) 85% 60%) 38%,transparent);
 }
-body:not(.home) #videoDock::after {
-  background:conic-gradient(from 30deg,transparent 5%,var(--accent),transparent 35%,var(--accent) 62%,transparent 78%,var(--accent),transparent);
-  filter:blur(18px);opacity:.38;
+.recordRoom #screen::before {
+  content:"";position:absolute;inset:-3.25%;border-radius:6%;pointer-events:none;z-index:-1;
+  border:1px solid #fff9;background:linear-gradient(135deg,#cadff858,#ffffff09 35%,#ffffff03 73%,#ffe4b438);
+  outline:1px solid #ffffffa8;outline-offset:-5px;box-shadow:inset 1px 1px 5px #fff5,0 1px 3px #0009
 }
-@media(prefers-reduced-motion:no-preference) {
-  body:not(.home) #videoDock::before {
-    animation:player-halo 3s ease-in-out infinite alternate;
-    transition:opacity 50ms linear;
-  }
-  body:not(.home) #videoDock.rolling::before {opacity:var(--beat-glow,.24)}
-  body:not(.home) #videoDock::after {animation:player-halo 4s ease-in-out infinite alternate-reverse}
-  @keyframes player-halo {
-    from {transform:skewX(-3deg) scale(.99)}
-    to {transform:skewX(3deg) scale(1.025)}
-  }
-  body:not(.home) .miniDeck {transition:transform .36s ease-out}
-  body:not(.home) .miniDeck::after {
-    content:"";position:absolute;inset:0;pointer-events:none;
-    border:2px solid transparent;border-radius:inherit;
-    background:linear-gradient(115deg,transparent 37%,#fff9 48%,transparent 57%) 100% 0/300% 100% border-box;
-    mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
-    mask-composite:exclude;animation:player-sheen 5s infinite;
-  }
-  @keyframes player-sheen {50%,100% {background-position:0 0}}
-  @media(hover:hover) {
-    body:not(.home) #videoDock:hover .miniDeck {transform:rotateX(1.5deg) rotateY(3deg)}
-    body:not(.home) #videoDock:has(.turntable:hover) .miniDeck {transform:rotateX(-1deg) rotateY(-3deg)}
-  }
+.recordRoom .miniDeck #screen #frame {width:100%;height:100%;border-radius:3.5%;display:block}
+.recordRoom .turntable,.recordRoom .plinth,.recordRoom .platter {
+  position:absolute;inset:0 0 0 auto;aspect-ratio:1;height:100%;width:auto;
+  padding:0;margin:0;display:block;background:none;box-shadow:none;border-radius:50%;
 }
-@media(min-width:721px) and (min-height:541px) {
-  body:not(.home):has(#videoDock:not([hidden])) {
-    grid-template-rows:clamp(56px,9vh,82px) minmax(0,1fr) 72px clamp(112px,16vh,144px);
-  }
+.recordRoom .platter::before {
+  content:"";position:absolute;inset:0;border-radius:50%;background:#ff7f2b;
+  box-shadow:0 0 18px 4px #ff832ed9,0 0 65px 20px #ff812799,0 0 114px 30px #ff5c181f;
+  opacity:.78;transition:opacity 65ms linear;
+}
+.recordRoom .rolling .platter::before {opacity:calc(.53 + var(--beat-glow,.2) * .48)}
+.recordRoom .vinyl {
+  inset:1%;border:2px solid #0d0c0c;box-shadow:0 0 0 1px #ffffff59,0 4px 10px #0007;
+  background:repeating-radial-gradient(circle,#ffffff09 0 .35px,transparent .8px 1.8px),
+    conic-gradient(#050505,#121212 7%,#444349 13%,#111113 17%,#050505 27%,#171719 38%,#060606 49%,#262628 69%,#090909 82%,#050505);
+  animation:none;
+}
+.recordRoom .vinyl span {inset:33.5%;animation:spinVinyl 7s linear infinite paused;box-shadow:0 0 0 2px #060606}
+.recordRoom .rolling .vinyl span {animation-play-state:running}
+.recordRoom .vinyl::after {inset:48%;background:#392015;box-shadow:0 0 2px #fff6}
+/* Clear cases, with the hinge facing outward on either side. */
+.recordRoom #stage .case {
+  aspect-ratio:1.055;overflow:visible;background:linear-gradient(130deg,#a8a8a864,#171719bd 38%,#7779);
+  border:1px solid #ececec90;box-shadow:inset 0 0 0 2px #eee4,inset 0 0 0 3px #2227,-5px 1px 0 -1px #aaa8,-7px 1px 0 -1px #eee7,0 7px 12px #0009;
+}
+.recordRoom #stage .rightCase {box-shadow:inset 0 0 0 2px #eee4,inset 0 0 0 3px #2227,5px 1px 0 -1px #aaa8,7px 1px 0 -1px #eee7,0 7px 12px #0009}
+.recordRoom #stage .case::before {inset:1% 88% 1% 1%;background:repeating-linear-gradient(90deg,#fff6 0 1px,#15151670 2px 3px,transparent 4px 7px),linear-gradient(100deg,#fff8,#17171755);opacity:.58}
+.recordRoom #stage .rightCase::before {inset:1% 1% 1% 88%;transform:scaleX(-1)}
+.recordRoom #stage .tray {inset:1.4% 1.4% 1.4% 13%;background:#111;overflow:hidden}
+.recordRoom #stage .rightCase .tray {inset:1.4% 13% 1.4% 1.4%}
+.recordRoom #stage .disc {inset:0;border-radius:0;box-shadow:none;filter:brightness(.8)}
+.recordRoom #stage .disc::after {display:none}
+.recordRoom #stage .case:hover .disc {filter:none}
+.recordRoom #stage .tray::after {
+  inset:0;
+  background:radial-gradient(ellipse at top,transparent 54%,#fff6 59%,#19191a77 64%,transparent 68%) 10% 0/14% 6% no-repeat,
+    radial-gradient(ellipse at top,transparent 54%,#fff6 59%,#19191a77 64%,transparent 68%) 90% 0/14% 6% no-repeat,
+    radial-gradient(ellipse at bottom,transparent 54%,#fff6 59%,#19191a77 64%,transparent 68%) 10% 100%/14% 6% no-repeat,
+    radial-gradient(ellipse at bottom,transparent 54%,#fff6 59%,#19191a77 64%,transparent 68%) 90% 100%/14% 6% no-repeat;
+}
+.recordRoom #stage .case::after {background:linear-gradient(130deg,#fff4,transparent 42%,#fff1 42.5%,transparent 60%,#fff1),linear-gradient(#fff5,transparent 2%,transparent 98%,#fff6)}
+/* The range overlays the canvas for native mouse, touch and keyboard seeking. */
+.recordRoom #ruler {overflow:visible;mask:none;z-index:3;pointer-events:none;font:12px var(--digits)}
+.recordRoom .trackNumbers {overflow:clip;inset:-15vh 0 0}
+.recordRoom .mark {
+  pointer-events:auto;top:calc(15vh - var(--lift,0px));padding:0;height:3.7vh;line-height:1;
+  color:color-mix(in srgb,var(--ink) 40%,transparent);font-size:clamp(13px,2.4vh,32px)
+}
+.recordRoom .mark.current {color:var(--accent);font-weight:600;text-shadow:0 0 14px var(--accent)}
+.recordRoom .mark.current::after {display:none}
+.recordRoom .time {
+  display:grid;grid-template-columns:4ch 1fr 4ch;gap:15px;position:absolute;inset:3.6vh var(--gutter) 0;
+  color:color-mix(in srgb,var(--ink) 75%,transparent);margin:0;z-index:1;font:inherit;
+}
+.recordRoom #duration {text-align:right}
+.recordRoom #seek {height:100%;opacity:0;pointer-events:auto;cursor:pointer;margin:0}
+.recordRoom #ruler:has(#seek:focus-visible) .waveBars {outline:1px solid var(--accent);border-radius:6px}
+.recordRoom .waveBars {top:3.6vh;height:7.2vh;left:var(--time-edge);width:calc(100% - 2 * var(--time-edge));pointer-events:none}
+.recordRoom footer {
+  display:grid;grid-template-columns:1fr auto 1fr;gap:0;padding:0 2.5vw 1.4vh;align-items:center;
+  background:none;
+}
+.recordRoom footer::before {display:none}
+.recordRoom .player {grid-column:2;grid-row:1}
+.recordRoom .actions {justify-self:end;grid-column:3;grid-row:1}
+.recordRoom .miniControls {display:flex;gap:14px;align-items:center;justify-self:start}
+.recordRoom #volumeDial {display:flex;width:auto;gap:11px;color:var(--ink)}
+.recordRoom #volumeDial span {display:none}
+.recordRoom .volumeIcon {display:block;width:20px}
+.recordRoom #tapeVolume {
+  appearance:none;opacity:1;position:static;width:clamp(60px,5.6vw,124px);height:4px;border-radius:8px;
+  background:linear-gradient(90deg,var(--ink) var(--volume,100%),var(--edge) var(--volume,100%));
+}
+.recordRoom #tapeVolume::-webkit-slider-thumb {appearance:none;background:var(--ink);width:12px;height:12px;border-radius:50%}
+.recordRoom #resync {
+  border:1px solid #ff9e42;box-shadow:0 0 16px #ff7b2755,inset 0 1px 8px #ff9b4bcc;
+  background:linear-gradient(#98501d,#452314);height:clamp(34px,5.4vh,50px);color:white;gap:10px;
+}
+.recordRoom #resync:hover {background:#ae541e}
+.recordRoom .syncKey {display:contents}
+.recordRoom .syncKey::before {display:none}
+.recordRoom #resync svg {width:19px;height:19px;color:white;filter:none}
+.recordRoom #play,.recordRoom #play:enabled:hover {background:var(--accent);color:#101010;--diameter:clamp(42px,8.2vh,80px);width:var(--diameter);height:var(--diameter);box-shadow:0 3px 20px #ff6f2522}
+.recordRoom .buttons {gap:clamp(10px,1.6vw,30px)}
+@media(max-height:565px) {
+  body.recordRoom {grid-template-rows:10% 17% minmax(0,1fr) 10.8% 13%}
+  .recordRoom .scriptLabel {font-size:4vh}
+  .recordRoom #title {font-size:7vh}
+  .recordRoom #artist {font-size:2.8vh}
+}
+@media(max-width:820px) {
+  .recordRoom .miniControls {gap:7px}
+  .recordRoom .actions button,.recordRoom #resync {padding-inline:10px}
+  .recordRoom .actions button {font-size:0;gap:0}
+  .recordRoom .actions i {display:block}
+  .recordRoom .actions {display:flex;flex-direction:row}
+  .recordRoom .actions button {width:36px;height:36px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .recordRoom .vinyl span {animation:none}
+}
+
+
+.recordRoom #videoDock .miniDeck #screen #frame {min-width:200px;min-height:200px}
+@media(max-height:455px) {
+  body.recordRoom {min-height:456px}
+}
+@media (min-width:1000px) {
+  .recordRoom #room button,.recordRoom .actions button {font-size:clamp(14px,1.05vw,18px)}
+  .recordRoom #ruler {font-size:clamp(12px,.9vw,17px)}
+  .recordRoom #room #invite {font-size:clamp(14px,1.03vw,18px)}
 }

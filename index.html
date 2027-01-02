@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="./fonts/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/plex.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=72" />
+  <link rel="stylesheet" href="./style.css?v=73" />
 </head>
 <body class="home">
   <div id="boot" role="status" aria-live="polite">
@@ -48,6 +48,13 @@
         <use href="#signalLine" transform="translate(0 96) scale(1 .68)"/>
       </g>
     </defs>
+    <g class="roomWaves">
+      <path id="roomLine" d="M-110 393 C130 400 290 -40 620 200 S1160 680 1540 216"/>
+      <use href="#roomLine" y="9"/><use href="#roomLine" y="18"/>
+      <use href="#roomLine" y="27"/><use href="#roomLine" y="36"/>
+      <use href="#roomLine" y="45"/><use href="#roomLine" y="54"/>
+      <use href="#roomLine" y="63"/><use href="#roomLine" y="72"/>
+    </g>
     <use href="#signalBand"/>
     <use href="#signalBand" transform="translate(1440 630) scale(-1 -1)" opacity=".65"/>
   </svg>
@@ -134,13 +141,13 @@
           </div>
           <div class="miniControls">
             <label id="volumeDial" title="Volume">
-              <span class="dialFace"></span><span>VOL</span>
+              <svg class="volumeIcon" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg><span class="dialFace"></span><span>VOL</span>
               <input type="range" id="tapeVolume" min="0" max="100" value="100" aria-label="My volume">
             </label>
             <div id="syncTools" hidden>
               <button id="resync" aria-label="Sync with room">
                 <span class="syncKey" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M20 10a8.2 8.2 0 0 0-14-4L3 9m0-6v6h6M4 14a8.2 8.2 0 0 0 14 4l3-3m0 6v-6h-6"/></svg></span>
-                <span>SYNC</span>
+                <span>Sync</span>
               </button>
             </div>
           </div>
@@ -170,6 +177,7 @@
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
+      <span class="scriptLabel">Now Playing</span>
       <div><span class="levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b id="num"></b><span id="artist" hidden><span></span></span></div>
       <h1 id="title"><span></span></h1>
     </section>
@@ -379,6 +387,6 @@
     <span id="noticeMessage"></span>
   </div>
   <audio id="audio" preload="auto"></audio>
-  <script type="module" src="./start.js?v=72"></script>
+  <script type="module" src="./start.js?v=73"></script>
 </body>
 </html>

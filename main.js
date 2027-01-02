@@ -171,9 +171,28 @@ function toolLabel(id, label) {
   button.title = label;
   button.setAttribute("aria-label", label);
 }
+// Change control placement without reparenting the live YouTube iframe.
+function layoutRoom(enabled) {
+  if (document.body.classList.contains("recordRoom") === enabled) return;
+  document.body.classList.toggle("recordRoom", enabled);
+  const footer = document.querySelector("footer");
+  const meta = document.querySelector(".meta");
+  const controls = document.querySelector(".miniControls");
+  const time = document.querySelector(".time");
+  if (enabled) {
+    $("deck").before(meta);
+    footer.prepend(controls);
+    $("ruler").append(time);
+  } else {
+    footer.prepend(meta);
+    document.querySelector(".turntable").append(controls);
+    document.querySelector(".player").append(time);
+  }
+}
 function videoLayout() {
   const dock = $("videoDock");
   const hidden = !track().video;
+  layoutRoom(Boolean(state.code && !hidden));
   const changed = dock.hidden !== hidden;
   dock.hidden = hidden;
   if (changed) requestAnimationFrame(() => render());
@@ -663,13 +682,15 @@ function render(rebuild = false) {
     w = stage.clientWidth || $("screen").clientWidth,
     h = stage.clientHeight || $("screen").clientHeight,
     n = state.tracks.length;
-  const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * (shelf ? 0.96 : 0.77)),
+  const record = document.body.classList.contains("recordRoom");
+  const size = record ? Math.min(w * .175, h * .66)
+    : Math.min(w * (w < 720 ? 0.67 : 0.32), h * (shelf ? 0.96 : 0.77)),
     rw = ruler.clientWidth || 1,
-    step = shelf ? Math.max(44, size * .46) : Math.min(145, rw / (rw < 720 ? 5 : 10));
+    step = record ? size * .724 : shelf ? Math.max(44, size * .46) : Math.min(145, rw / (rw < 720 ? 5 : 10));
   // Leave a slot for the mounted player. Cases and ticks share its measured width.
   const dock = $("videoDock");
   const centered = shelf && !dock.hidden;
-  const inset = centered ? dock.offsetWidth / 2 + 20 - step / 2 : size * .32;
+  const inset = record ? dock.offsetWidth / 2 + size * .48 - step : centered ? dock.offsetWidth / 2 + 20 - step / 2 : size * .32;
   const shelfX = d => Math.round(d * step + Math.sign(d) * inset);
   // Rasterize the jewel case at higher resolution before the perspective transform.
   // Limit layer memory on high-DPI phones. Keep one extra case offscreen
@@ -724,13 +745,14 @@ function render(rebuild = false) {
       el.dataset.offset = d;
       const x = shelf ? shelfX(d) : Math.round(sign * size * (.755 + (a - 1) * .455));
       const y = shelf ? 0 : Math.sin(d * 0.7) * 0.19;
-      const scale = (d ? (shelf ? 0.72 : Math.max(.52, .87 - a * .047)) : 1) / resolution;
-      const angles = shelf
+      el.classList.toggle("rightCase", d > 0);
+      const scale = record ? Math.max(.82, 1 - .05 * Math.max(0, a - 1)) / resolution : (d ? (shelf ? 0.72 : Math.max(.52, .87 - a * .047)) : 1) / resolution;
+      const angles = record ? "rotateY(" + (-sign * 40) + "deg)" : shelf
         ? "rotateY(" + sign * 54 + "deg)"
         : "rotateZ(" + (d ? -10 + 5 * Math.cos(d * 1.7) : -6) + "deg) rotateY(" +
           (d ? -52 - a * 3 : -12) + "deg) rotateX(" + (d ? -10 * Math.sin(d) : 5) + "deg)";
       el.style.transform = "translate3d(-50%,-50%,0) translate3d(" + x + "px," +
-        Math.round(y * size) + "px,0) perspective(" + (shelf ? 2200 : 1050) + "px) " +
+        Math.round(y * size) + "px,0) perspective(" + (record ? size * 4 : shelf ? 2200 : 1050) + "px) " +
         angles + " var(--tilt, rotateX(0deg) rotateY(0deg)) scale(" + scale + ")";
       el.style.zIndex = 100 - a;
       if (shelf) {
@@ -749,6 +771,7 @@ function render(rebuild = false) {
       mark.className = "mark" + (!a ? " current" : "");
       mark.textContent = pad(i + 1);
       mark.title = displayTitle(t, i);
+      if (record && a) mark.style.setProperty("--lift", Math.min(4,a-1) * 1.4 + 5.8 + "vh");
       const centre = shelf ? shelfX(d) : d * step;
       mark.style.left = "calc(50% + " + (centre - step / 2) + "px)";
       mark.onclick = () => control(i);
@@ -893,7 +916,7 @@ const pen = waveBars.getContext("2d");
 let width = 0, lastDraw = 0, lastBeat = 0, energy = 0, lastColor = "";
 function resizeWave() {
   const ratio = Math.min(2, devicePixelRatio || 1);
-  width = $("ruler").clientWidth;
+  width = document.body.classList.contains("recordRoom") ? $("seek").clientWidth : $("ruler").clientWidth;
   waveBars.width = Math.round(width * ratio);
   waveBars.height = Math.round(32 * ratio);
   pen.setTransform(ratio,0,0,ratio,0,0);
@@ -914,6 +937,31 @@ function swayCases(now) {
     const y = 3.5 * Math.sin(now * .00105 - offset * .56);
     el.style.translate = "0 " + y.toFixed(2) + "px";
   }
+}
+// A decorative, tempo-driven timeline. The native range handles keyboard and pointer seeking.
+function drawTimeline(progress, color, beat) {
+  const position = progress * width;
+  pen.clearRect(0, 0, width, 32);
+  pen.lineCap = "round";
+  pen.lineWidth = 2.15;
+  const muted = document.body.classList.contains("light") ? "#998f89" : "#4b4848";
+  for (let i = 0, x = 2; x < width; i++, x += 5.6) {
+    const detail = Math.abs(Math.cos(i * .19) * Math.sin(i * 1.78) * Math.sin(i * .078 + 1));
+    const h = 1.3 + 7.9 * detail + 3 * Math.sin(i * .7) ** 2
+      + energy * 2.1 * waveSwell(beat + i / 16);
+    pen.strokeStyle = x < position ? color : muted;
+    pen.globalAlpha = x < position ? .95 : .78;
+    pen.beginPath();
+    pen.moveTo(x, 16 - h);
+    pen.lineTo(x, 16 + h);
+    pen.stroke();
+  }
+  pen.globalAlpha = 1;
+  pen.fillStyle = color;
+  pen.shadowBlur = 10;
+  pen.shadowColor = color;
+  pen.fillRect(Math.max(0, Math.min(width-3, position - 1.5)), 1, 3, 30);
+  pen.shadowBlur = 0;
 }
 function animateBeat() {
   const now = performance.now();
@@ -937,14 +985,21 @@ function animateBeat() {
       $("tonearm").style.setProperty("--angle", angle);
   }
   const color = getComputedStyle(document.body).getPropertyValue("--accent").trim();
-  if (!moving && energy < .01 && color === lastColor) return;
-  lastColor = color;
+  const record = document.body.classList.contains("recordRoom");
+  const progress = record ? +$("seek").value / (+$("seek").max || 1) : 0;
+  const paintKey = color + ":" + progress + ":" + document.body.classList.contains("light");
+  if (!moving && energy < .01 && paintKey === lastColor) return;
+  lastColor = paintKey;
   energy += ((moving ? 1 : 0) - energy) * .24;
 
   const beat = lastBeat;
   if (moving && glowTray) {
     const intensity = .14 + (activeTempo ? .78 : .44) * waveSwell(beat);
     glowTray.style.setProperty("--beat-glow", intensity.toFixed(3));
+  }
+  if (record) {
+    drawTimeline(progress, color, beat);
+    return;
   }
   const middle = width / 2;
   pen.clearRect(0,0,width,32);
@@ -1560,6 +1615,7 @@ for (const choice of ["accept", "reject"])
 
 function displayVolume(value) {
   $("tapeVolume").value = value;
+  $("volumeDial").style.setProperty("--volume", value + "%");
   $("volumeDial").title = "My volume · " + value + "%";
   $("volumeDial").style.setProperty("--rotation", (value * 2.7 - 135) + "deg");
 }
