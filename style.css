@@ -1977,3 +1977,18 @@ body.home {
   }
   #stage .case.tilting {transition:transform .14s ease-out,opacity .42s ease}
 }
+
+/* translate is independent of the carousel's perspective and pointer tilt. */
+@media (prefers-reduced-motion:no-preference) {
+  #stage .case:not(.selected) {
+    animation:shelf-wave 5.76s ease-in-out var(--wave-delay) infinite;
+  }
+  @keyframes shelf-wave {
+    0%,100% {translate:0 -4px}
+    50% {translate:0 4px}
+  }
+  #stage .case.exchanging {transition:none}
+  #stage .exchanging .disc {pointer-events:none;z-index:1}
+  #stage .exchanging .discCover::after,
+  #stage.playing .exchanging .tray::before {display:none}
+}

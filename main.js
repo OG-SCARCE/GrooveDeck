@@ -635,13 +635,49 @@ async function sharpenCase(el, video) {
 let lastCaseSize;
 const cases = new Map();
 let glowTray;
+let cancelExchange;
+
+// Keep the centre tray fixed while the surrounding collection moves.
+// Only the outgoing artwork is copied. Playback never waits for the animation.
+function exchangeDisc(previous, tray) {
+  const holder = tray.parentElement;
+  const outgoing = previous.firstElementChild.cloneNode(true);
+  outgoing.style.setProperty("--art", previous.parentElement.style.getPropertyValue("--art"));
+  outgoing.classList.add("ejected");
+  outgoing.setAttribute("aria-hidden", "true");
+  tray.append(outgoing);
+  holder.classList.add("exchanging");
+  const eject = outgoing.animate([
+    {transform:"translateX(0) scale(1)"},
+    {transform:"translateY(-2%) scale(1.035)", offset:.23},
+    {transform:"translate(-70%,-3%) scale(1.035)", opacity:1, offset:.74},
+    {transform:"translate(-108%,-3%) scale(1.02)", opacity:0}
+  ], {duration:420, easing:"cubic-bezier(.45,0,.55,1)", fill:"forwards"});
+  const insert = tray.firstElementChild.animate([
+    {transform:"translate(105%,-3%) scale(1.03)", opacity:0},
+    {transform:"translate(72%,-3%) scale(1.03)", opacity:1, offset:.22},
+    {transform:"translateX(0) scale(1.02)", offset:.82},
+    {transform:"translateX(0) scale(1)"}
+  ], {delay:275, duration:530, easing:"cubic-bezier(.24,.56,.32,1)", fill:"backwards"});
+  const refill = previous.firstElementChild.animate([{opacity:0},{opacity:1}],
+    {delay:415, duration:210, fill:"backwards"});
+  const cleanup = () => {
+    insert.onfinish = null;
+    for (const anim of [eject, insert, refill]) anim.cancel();
+    outgoing.remove();
+    holder.classList.remove("exchanging");
+    cancelExchange = null;
+  };
+  cancelExchange = cleanup;
+  insert.onfinish = cleanup;
+}
 function enableCaseTilt(el) {
   function reset() {
     el.classList.remove("tilting");
     el.style.removeProperty("--tilt");
   }
   el.onpointermove = e => {
-    if (reduced.matches || e.pointerType !== "mouse" || e.buttons) return;
+    if (el.classList.contains("exchanging") || reduced.matches || e.pointerType !== "mouse" || e.buttons) return;
     const rect = el.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width - .5;
     const y = (e.clientY - rect.top) / rect.height - .5;
@@ -651,6 +687,7 @@ function enableCaseTilt(el) {
   el.onpointerleave = el.onpointercancel = el.onpointerdown = reset;
 }
 reduced.addEventListener("change", () => {
+  cancelExchange?.();
   for (const el of cases.values()) el.onpointerleave();
 });
 function render(rebuild = false) {
@@ -678,6 +715,7 @@ function render(rebuild = false) {
   tune(state.index, n, step, rebuild);
   const queue = $("queue");
   if (rebuild) queue.replaceChildren();
+  const previous = glowTray;
   glowTray = null;
   const keep = new Set();
   state.tracks.forEach((t, i) => {
@@ -711,6 +749,7 @@ function render(rebuild = false) {
         cases.set(key, el);
         stage.append(el);
       }
+      el.style.setProperty("--wave-delay", (-.48 * (i % 12)) + "s");
       el.dataset.index = i;
       el.dataset.offset = d;
       const x = sign * (shelf ? 0.735 + (a - 1) * 0.395 : 0.755 + (a - 1) * 0.455);
@@ -804,6 +843,11 @@ function render(rebuild = false) {
     }
     $("queue").append(row);
   });
+  if (previous !== glowTray || resized) {
+    cancelExchange?.();
+    if (previous && glowTray && !resized && !reduced.matches && !document.hidden)
+      exchangeDisc(previous, glowTray);
+  }
   for (const [key, el] of cases) {
     if (!keep.has(key)) {
       el.remove();
