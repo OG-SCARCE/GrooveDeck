@@ -666,9 +666,11 @@ function render(rebuild = false) {
   const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * (shelf ? 0.96 : 0.77)),
     rw = ruler.clientWidth || 1,
     step = shelf ? Math.max(44, size * .46) : Math.min(145, rw / (rw < 720 ? 5 : 10));
-  // The wider selected case needs extra room on either side. Use the
-  // same centre coordinates for the jewel cases and their numbered ticks.
-  const shelfX = d => Math.round(d * step + Math.sign(d) * size * .32);
+  // Leave a slot for the mounted player. Cases and ticks share its measured width.
+  const dock = $("videoDock");
+  const centered = shelf && !dock.hidden;
+  const inset = centered ? dock.offsetWidth / 2 + 20 - step / 2 : size * .32;
+  const shelfX = d => Math.round(d * step + Math.sign(d) * inset);
   // Rasterize the jewel case at higher resolution before the perspective transform.
   // Limit layer memory on high-DPI phones. Keep one extra case offscreen
   // on each side so the next slide starts with a composited neighbour.
@@ -737,7 +739,7 @@ function render(rebuild = false) {
       }
       el.classList.toggle("selected", !a);
       if (!a) {
-        glowTray = el.firstElementChild;
+        glowTray = centered ? dock : el.firstElementChild;
         el.style.removeProperty("translate");
       }
       if (shelf && a < radius) sharpenCase(el, t.video);
@@ -1032,7 +1034,9 @@ window.onkeydown = (e) => {
   }
 };
 window.onresize = () => render();
-new ResizeObserver(() => render()).observe($("stage"));
+const deckObserver = new ResizeObserver(() => render());
+deckObserver.observe($("stage"));
+deckObserver.observe($("videoDock"));
 let kickTarget;
 const kickConfirm = $("kickConfirm");
 kickConfirm.onclose = () => { kickTarget = null; };

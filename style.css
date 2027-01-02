@@ -2004,27 +2004,68 @@ body.home {
   #stage .case {translate:none!important}
 }
 
-/* Keep the YouTube frame mounted above the full-width room shelf. */
+
+/* The stage and the mounted player share one row. Keep the iframe in place. */
 body:not(.home) #deck:has(#videoDock:not([hidden])) {
   grid-template-columns:minmax(0,1fr);
-  grid-template-rows:auto minmax(0,1fr);
-  gap:6px;
-  padding:0;
+  grid-template-rows:minmax(0,1fr);
+  gap:0;padding:0;
 }
+#stage.shelf {grid-area:1/1;isolation:isolate}
+#deck:has(#videoDock:not([hidden])) #stage.shelf .selected {visibility:hidden}
 body:not(.home) #videoDock {
-  grid-row:1;
-  justify-self:center;
-  width:min(330px,96vw);
+  --screen-size:clamp(200px,min(24vw,37vh),244px);
+  grid-area:1/1;place-self:center;
+  width:calc(var(--screen-size) + 134px);
+  position:relative;z-index:1;perspective:950px;
 }
 body:not(.home) .miniDeck {
-  grid-template-columns:200px minmax(0,1fr);
-  gap:10px;padding:8px;margin:0;
+  grid-template-columns:var(--screen-size) minmax(0,1fr);
+  gap:12px;padding:9px;margin:0;border:1px solid #ffffff45;
 }
+body:not(.home) .miniDeck #screen {
+  width:var(--screen-size);height:var(--screen-size);
+}
+body:not(.home) .miniDeck #screen #frame {height:100%}
 body:not(.home) .turntable {flex-direction:column;gap:6px;padding:0;min-width:0}
-body:not(.home) .plinth {width:min(100%,100px)}
+body:not(.home) .plinth {width:min(100%,102px)}
 body:not(.home) .miniControls {width:100%;flex:none;gap:5px}
+body:not(.home) #videoDock::before,body:not(.home) #videoDock::after {
+  content:"";position:absolute;inset:0;border-radius:20px;
+  pointer-events:none;z-index:-1;opacity:.24;
+  box-shadow:0 0 18px var(--accent),0 0 55px var(--accent);
+}
+body:not(.home) #videoDock::after {
+  background:conic-gradient(from 30deg,transparent 5%,var(--accent),transparent 35%,var(--accent) 62%,transparent 78%,var(--accent),transparent);
+  filter:blur(18px);opacity:.38;
+}
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.home) #videoDock::before {
+    animation:player-halo 3s ease-in-out infinite alternate;
+    transition:opacity 50ms linear;
+  }
+  body:not(.home) #videoDock.rolling::before {opacity:var(--beat-glow,.24)}
+  body:not(.home) #videoDock::after {animation:player-halo 4s ease-in-out infinite alternate-reverse}
+  @keyframes player-halo {
+    from {transform:skewX(-3deg) scale(.99)}
+    to {transform:skewX(3deg) scale(1.025)}
+  }
+  body:not(.home) .miniDeck {transition:transform .36s ease-out}
+  body:not(.home) .miniDeck::after {
+    content:"";position:absolute;inset:0;pointer-events:none;
+    border:2px solid transparent;border-radius:inherit;
+    background:linear-gradient(115deg,transparent 37%,#fff9 48%,transparent 57%) 100% 0/300% 100% border-box;
+    mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
+    mask-composite:exclude;animation:player-sheen 5s infinite;
+  }
+  @keyframes player-sheen {50%,100% {background-position:0 0}}
+  @media(hover:hover) {
+    body:not(.home) #videoDock:hover .miniDeck {transform:rotateX(1.5deg) rotateY(3deg)}
+    body:not(.home) #videoDock:has(.turntable:hover) .miniDeck {transform:rotateX(-1deg) rotateY(-3deg)}
+  }
+}
 @media(min-width:721px) and (min-height:541px) {
   body:not(.home):has(#videoDock:not([hidden])) {
-    grid-template-rows:clamp(56px,9vh,82px) minmax(0,1fr) 60px clamp(88px,13vh,136px);
+    grid-template-rows:clamp(56px,9vh,82px) minmax(0,1fr) 72px clamp(112px,16vh,144px);
   }
 }
