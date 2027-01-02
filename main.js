@@ -663,22 +663,26 @@ function render(rebuild = false) {
     w = stage.clientWidth || $("screen").clientWidth,
     h = stage.clientHeight || $("screen").clientHeight,
     n = state.tracks.length;
-  const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * (shelf ? 0.81 : 0.77)),
+  const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * (shelf ? 0.96 : 0.77)),
     rw = ruler.clientWidth || 1,
-    step = Math.min(145, rw / (rw < 720 ? 5 : 10));
+    step = shelf ? Math.max(44, size * .46) : Math.min(145, rw / (rw < 720 ? 5 : 10));
+  // The wider selected case needs extra room on either side. Use the
+  // same centre coordinates for the jewel cases and their numbered ticks.
+  const shelfX = d => Math.round(d * step + Math.sign(d) * size * .32);
   // Rasterize the jewel case at higher resolution before the perspective transform.
   // Limit layer memory on high-DPI phones. Keep one extra case offscreen
   // on each side so the next slide starts with a composited neighbour.
   const resolution = shelf ? Math.max(1, Math.min(1.25, 900 / Math.max(1, size * devicePixelRatio)))
     : devicePixelRatio >= 2 ? 1.5 : 2;
-  const radius = shelf ? Math.min(6, Math.max(2, Math.ceil(w / Math.max(1, size * 0.79)))) : 6;
+  const radius = shelf ? Math.ceil(w / (2 * step)) + 1 : 6;
   const resized = lastCaseSize !== size;
   lastCaseSize = size;
   if (resized) stage.classList.add("resizing");
   stage.classList.toggle("shelf", shelf);
   stage.style.setProperty("--size", Math.round(size * resolution) + "px");
   ruler.style.setProperty("--step", step + "px");
-  tune(state.index, n, step, rebuild);
+  const previousIndex = rulerIndex;
+  tune(state.index, n, step, rebuild || shelf);
   const queue = $("queue");
   if (rebuild) queue.replaceChildren();
   glowTray = null;
@@ -716,19 +720,19 @@ function render(rebuild = false) {
       }
       el.dataset.index = i;
       el.dataset.offset = d;
-      const x = sign * (shelf ? 0.735 + (a - 1) * 0.395 : 0.755 + (a - 1) * 0.455);
+      const x = shelf ? shelfX(d) : Math.round(sign * size * (.755 + (a - 1) * .455));
       const y = shelf ? 0 : Math.sin(d * 0.7) * 0.19;
       const scale = (d ? (shelf ? 0.72 : Math.max(.52, .87 - a * .047)) : 1) / resolution;
       const angles = shelf
-        ? "rotateY(" + sign * 59 + "deg)"
+        ? "rotateY(" + sign * 54 + "deg)"
         : "rotateZ(" + (d ? -10 + 5 * Math.cos(d * 1.7) : -6) + "deg) rotateY(" +
           (d ? -52 - a * 3 : -12) + "deg) rotateX(" + (d ? -10 * Math.sin(d) : 5) + "deg)";
-      el.style.transform = "translate3d(-50%,-50%,0) translate3d(" + Math.round(x * size) + "px," +
+      el.style.transform = "translate3d(-50%,-50%,0) translate3d(" + x + "px," +
         Math.round(y * size) + "px,0) perspective(" + (shelf ? 2200 : 1050) + "px) " +
         angles + " var(--tilt, rotateX(0deg) rotateY(0deg)) scale(" + scale + ")";
       el.style.zIndex = 100 - a;
       if (shelf) {
-        const edge = (w / 2 - Math.abs(x * size)) / size;
+        const edge = (w / 2 - Math.abs(x)) / size;
         el.style.opacity = !a ? 1 : Math.min(1, Math.max(.12, .48 + edge * 2.6));
       }
       el.classList.toggle("selected", !a);
@@ -743,9 +747,17 @@ function render(rebuild = false) {
       mark.className = "mark" + (!a ? " current" : "");
       mark.textContent = pad(i + 1);
       mark.title = displayTitle(t, i);
-      mark.style.left = "calc(50% + " + (d - 0.5) * step + "px)";
+      const centre = shelf ? shelfX(d) : d * step;
+      mark.style.left = "calc(50% + " + (centre - step / 2) + "px)";
       mark.onclick = () => control(i);
       numbers.append(mark);
+      if (shelf && !rebuild && !resized && previousIndex !== state.index && !reduced.matches) {
+        let old = i - previousIndex;
+        if (Math.abs(old) > n / 2) old -= Math.sign(old) * n;
+        if (Math.abs(old - d) <= radius)
+          mark.animate([{transform:"translateX(" + (shelfX(old) - centre) + "px)"}, {transform:"none"}],
+            {duration:520, easing:"cubic-bezier(.24,.65,.25,1)"});
+      }
     }
     const label = !a ? "Now" : i === state.index + 1 ? "Up next" : t.request ? "Request" : "Playlist";
     if (!rebuild) {
@@ -891,22 +903,13 @@ function waveSwell(phase) {
   return activeTempo ? Math.exp(-32 * (phase - Math.round(phase)) ** 2)
     : .4 + .35 * Math.sin(phase * 3.4);
 }
-// Move the neighbours separately from their carousel transform and mouse tilt.
-// A crest travels out from the centre on each beat. Blend back to a slow
-// travelling wave on pause or when the recording has no timing data.
-function swayCases(now, beat) {
-  if (reduced.matches) {
-    for (const el of cases.values()) if (el.style.translate) el.style.removeProperty("translate");
-    return;
-  }
-  const strength = activeTempo ? energy : .6 * energy;
+// Keep the shelf drifting at the same speed during playback and pause.
+function swayCases(now) {
+  if (reduced.matches) return;
   for (const el of cases.values()) {
     const offset = Number(el.dataset.offset);
     if (!offset) continue;
-    const rest = 3.5 * Math.sin(now * .00105 - offset * .56);
-    const phase = beat - (Math.abs(offset) - 1) * .155;
-    const pulse = 3 - 10 * waveSwell(phase);
-    const y = rest + strength * (pulse - rest);
+    const y = 3.5 * Math.sin(now * .00105 - offset * .56);
     el.style.translate = "0 " + y.toFixed(2) + "px";
   }
 }
@@ -916,7 +919,7 @@ function animateBeat() {
   const moving = !reduced.matches && !yt.isBlocked() && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !locallyDelayed() && (track().video ? yt.isPlaying() : !audio.paused && audio.readyState >= 3);
   if (moving) lastBeat = beatAt(activeTempo, track().video ? displayedTime : audio.currentTime);
-  swayCases(now, lastBeat);
+  swayCases(now);
   if (now - lastDraw < 25 || !width) return;
   lastDraw = now;
   const spinning = !!moving;
