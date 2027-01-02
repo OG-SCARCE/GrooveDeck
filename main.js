@@ -11,7 +11,7 @@ import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=60")).createRooms(notice),
+    : (await import("./rooms.js?v=61")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -124,6 +124,7 @@ function renderPlay() {
   }
   button.disabled = !state.tracks.length || action === "wait";
   toolLabel("play", label);
+  renderSyncOverlay();
 }
 function toggle() {
   const {action} = playControl();
@@ -443,26 +444,6 @@ function apply(s) {
   $("syncTools").hidden = !s.code || !t.video;
   $("resync").disabled = !!s.held && !myDelay();
   toolLabel("resync", myDelay() === "error" ? "Retry player" : "Sync with room");
-  const banner = $("holdBanner");
-  banner.hidden = !s.held || !!s.resumeAt;
-  const delayed = s.delays?.flatMap((reason, i) =>
-    reason && !s.bypassed?.[i] && !(reason === "blocked" && i === s.selfIndex)
-      ? [s.names[i] + " — " + delayLabel(reason)] : []) || [];
-  const readyCount = s.syncStates?.filter(value => value === "ready").length || 0;
-  banner.textContent = delayed.length ? "Paused · " + delayed.join(" · ") :
-    "Getting everyone ready · " + readyCount + " / " + s.count;
-  if (!banner.hidden && myDelay() === "blocked" && yt.isBlocked()) {
-    const enable = document.createElement("button");
-    enable.className = "primary";
-    enable.textContent = "Enable sound";
-    enable.onclick = yt.unlock;
-    if (!delayed.length) banner.textContent = "";
-    banner.prepend(enable);
-  }
-  if (!banner.hidden && s.isHost)
-    s.names.forEach((name, i) => {
-      if (canContinue(i) && s.delays[i]) banner.append(continueButton(i, name));
-    });
   if (loaded !== sourceKey) {
     controller?.abort();
     lookupKey = activeTempo = null;
@@ -574,7 +555,7 @@ function cover(el, t) {
   el.style.backgroundPosition = "center";
 }
 // Keep the waveform mounted so its rhythm survives queue and layout updates.
-const levels = document.querySelector(".levels");
+const levels = document.querySelector(".meta .levels");
 const waveBars = document.createElement("canvas");
 waveBars.className = "waveBars";
 waveBars.setAttribute("aria-hidden", "true");
@@ -931,6 +912,7 @@ $("stage").onwheel = (e) => {
 };
 window.onkeydown = (e) => {
   if (
+    $("holdBanner").open ||
     $("listeners").open ||
     $("kickConfirm").open || $("poll").open ||
     library.open ||
@@ -978,6 +960,68 @@ function continueButton(i, name) {
   button.textContent = "Resume without " + name;
   button.onclick = () => socket.emit("continueWithout", {target, round});
   return button;
+}
+const overlay = $("holdBanner");
+overlay.oncancel = event => event.preventDefault();
+$("syncEnable").onclick = () => yt.unlock();
+$("syncRetry").onclick = () => $("resync").click();
+$("syncLeave").onclick = leave;
+function renderSyncOverlay() {
+  const s = state;
+  if (!s.code || !s.playing || !s.held || localStart()) {
+    if (overlay.open) overlay.close();
+    return;
+  }
+  const pending = [], ready = [], participants = [];
+  s.syncStates.forEach((value, i) => {
+    if (s.bypassed[i]) return;
+    participants.push(i);
+    (value === "ready" ? ready : pending).push(i);
+  });
+  const local = pending.includes(s.selfIndex);
+  const enable = local && yt.isBlocked();
+  const retry = local && myDelay() === "error";
+  const delayed = pending.filter(i => s.delays[i] || s.syncStates[i] === "rejoining");
+  const causes = delayed.map(i => {
+    const name = cleanName(s.names[i]) || "A listener";
+    const who = i === s.selfIndex ? "Your player" : name + "’s player";
+    const reason = s.syncStates[i];
+    if (reason === "error") return who + " couldn’t load the track.";
+    if (reason === "blocked" || reason === "rejoining")
+      return i === s.selfIndex ? "Your player needs permission to start." : "Waiting for " + name + " to enable sound.";
+    if (reason === "ad") return "Waiting for an ad to finish for " + name + ".";
+    if (s.joining?.[i]) return name + " joined the room. Matching playback.";
+    return who + " fell behind. Restoring sync.";
+  });
+  const reason = !pending.length ? "Everyone is ready." :
+    causes.join(" ") || "Matching everyone to the same point in the track.";
+  const hint = enable ? "Enable sound here to continue with the room." :
+    retry ? "Retry to rejoin the room’s playback." :
+    !pending.length ? "Resuming together…" : "Playback will resume automatically.";
+  const update = (id, text) => {
+    if ($(id).textContent !== text) $(id).textContent = text;
+  };
+  update("syncReason", reason);
+  update("syncHint", hint);
+  update("syncCount", ready.length + " / " + participants.length + " ready");
+  update("syncTime", "Resume at " + time(s.position));
+  const meter = $("syncProgress");
+  if (meter.children.length !== participants.length)
+    meter.replaceChildren(...participants.map(() => document.createElement("span")));
+  participants.forEach((i, n) => meter.children[n].classList.toggle("ready", ready.includes(i)));
+  $("syncEnable").hidden = !enable;
+  $("syncRetry").hidden = !retry;
+  const overrides = $("syncOverrides");
+  const targets = delayed.filter(canContinue);
+  const key = JSON.stringify([s.round, ...targets.map(i => s.kickIds[i-1])]);
+  if (overrides.dataset.key !== key) {
+    overrides.dataset.key = key;
+    overrides.replaceChildren(...targets.map(i => continueButton(i, s.names[i])));
+  }
+  if (!overlay.open) {
+    overlay.showModal();
+    overlay.focus({preventScroll:true});
+  }
 }
 function renderListeners() {
   $("listenerTitle").textContent = state.partyName || "Listening now";

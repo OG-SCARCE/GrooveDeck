@@ -11,6 +11,7 @@ export function playbackLeader(room) {
 export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
   const states = new Map();
   const bypassed = new Set();
+  const joining = new Set();
   let source, round, deadline, timer, checkpoint, prepareTimer, starting;
   function stopPreparing() {
     clearTimeout(prepareTimer);
@@ -50,6 +51,7 @@ export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
     cancelResume();
     states.clear();
     bypassed.clear();
+    joining.clear();
     source = round = checkpoint = null;
   }
   // Only the coordinator can invoke this. Never accept an old button press
@@ -75,7 +77,10 @@ export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
       if (!round || data.round !== round) return;
     } else if (reason === "synced" || reason === "syncing") {
       if (round) return;
-      if (reason === "synced") bypassed.delete(id);
+      if (reason === "synced") {
+        bypassed.delete(id);
+        joining.delete(id);
+      }
     } else if (!["ad","loading","blocked","error","aligning","rejoining"].includes(reason)) return;
     if (reason === "aligning" && !round) return;
     states.set(id, reason);
@@ -94,12 +99,15 @@ export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
     }
     for (const id of states.keys()) if (!ids.includes(id)) {
       states.delete(id);
+      joining.delete(id);
       bypassed.delete(id);
     }
     bypassed.delete(ids[0]);
     if (active) {
       for (const id of ids) if (!states.has(id)) {
-        // Arrivals during preparation also have to confirm the checkpoint.
+        // Track identity at the coordinator so every screen sees the same
+        // join reason, even when the new listener has no previous snapshot.
+        if (id !== ids[0] && !room.waiting && !round) joining.add(id);
         states.set(id, round ? "aligning" : "syncing");
       }
       if (!round && room.waiting) prepareStart(room, now);
@@ -143,6 +151,7 @@ export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
         }
       }
     }
+    room.joining = ids.map(id => joining.has(id));
     room.round = round || null;
     room.resumeAt = deadline || 0;
     room.held = !!round;
