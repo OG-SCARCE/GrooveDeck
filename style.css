@@ -1972,7 +1972,8 @@ body.home {
   #stage.playing .selected .tray::before {
     content:"";position:absolute;inset:1%;border-radius:50%;pointer-events:none;
     box-shadow:0 0 9px 2px var(--accent),0 0 34px var(--accent);
-    animation:disc-halo 2.4s ease-in-out infinite alternate;
+    opacity:var(--beat-glow,.14);
+    transition:opacity 38ms linear;
   }
-  @keyframes disc-halo {from {opacity:.18} to {opacity:.82}}
+  #stage .case.tilting {transition:transform .14s ease-out,opacity .42s ease}
 }

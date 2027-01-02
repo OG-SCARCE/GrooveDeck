@@ -634,6 +634,25 @@ async function sharpenCase(el, video) {
 
 let lastCaseSize;
 const cases = new Map();
+let glowTray;
+function enableCaseTilt(el) {
+  function reset() {
+    el.classList.remove("tilting");
+    el.style.removeProperty("--tilt");
+  }
+  el.onpointermove = e => {
+    if (reduced.matches || e.pointerType !== "mouse" || e.buttons) return;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - .5;
+    const y = (e.clientY - rect.top) / rect.height - .5;
+    el.classList.add("tilting");
+    el.style.setProperty("--tilt", `rotateX(${(-y * 8).toFixed(2)}deg) rotateY(${(x * 10).toFixed(2)}deg)`);
+  };
+  el.onpointerleave = el.onpointercancel = el.onpointerdown = reset;
+}
+reduced.addEventListener("change", () => {
+  for (const el of cases.values()) el.onpointerleave();
+});
 function render(rebuild = false) {
   const shelf = Boolean(state.code);
   const stage = $("stage"),
@@ -659,6 +678,7 @@ function render(rebuild = false) {
   tune(state.index, n, step, rebuild);
   const queue = $("queue");
   if (rebuild) queue.replaceChildren();
+  glowTray = null;
   const keep = new Set();
   state.tracks.forEach((t, i) => {
     let d = i - state.index;
@@ -679,6 +699,7 @@ function render(rebuild = false) {
       if (!el) {
         el = document.createElement("button");
         el.className = "case";
+        enableCaseTilt(el);
         el.ariaLabel = displayTitle(t, i);
         el.innerHTML = '<div class="tray"><div class="disc"><span class="art discCover"></span></div></div>';
         el.style.setProperty("--art", art);
@@ -701,13 +722,14 @@ function render(rebuild = false) {
           (d ? -52 - a * 3 : -12) + "deg) rotateX(" + (d ? -10 * Math.sin(d) : 5) + "deg)";
       el.style.transform = "translate3d(-50%,-50%,0) translate3d(" + Math.round(x * size) + "px," +
         Math.round(y * size) + "px,0) perspective(" + (shelf ? 2200 : 1050) + "px) " +
-        angles + " scale(" + scale + ")";
+        angles + " var(--tilt, rotateX(0deg) rotateY(0deg)) scale(" + scale + ")";
       el.style.zIndex = 100 - a;
       if (shelf) {
         const edge = (w / 2 - Math.abs(x * size)) / size;
         el.style.opacity = !a ? 1 : Math.min(1, Math.max(.12, .48 + edge * 2.6));
       }
       el.classList.toggle("selected", !a);
+      if (!a) glowTray = el.firstElementChild;
       if (shelf && a < radius) sharpenCase(el, t.video);
     }
     if (a <= 1 + rw / (2 * step)) {
@@ -858,6 +880,11 @@ function resizeWave() {
   lastColor = "";
 }
 
+// Both the centre bar and CD edge follow the same playhead, including seeks.
+function waveSwell(phase) {
+  return activeTempo ? Math.exp(-32 * (phase - Math.round(phase)) ** 2)
+    : .4 + .35 * Math.sin(phase * 3.4);
+}
 function animateBeat() {
   const now = performance.now();
   if (now - lastDraw < 25 || !width) return;
@@ -882,6 +909,10 @@ function animateBeat() {
   energy += ((moving ? 1 : 0) - energy) * .24;
   if (moving) lastBeat = beatAt(activeTempo, track().video ? displayedTime : audio.currentTime);
   const beat = lastBeat;
+  if (moving && glowTray) {
+    const intensity = .14 + (activeTempo ? .78 : .44) * waveSwell(beat);
+    glowTray.style.setProperty("--beat-glow", intensity.toFixed(3));
+  }
   const middle = width / 2;
   pen.clearRect(0,0,width,32);
   pen.lineWidth = 2.3;
@@ -897,10 +928,9 @@ function animateBeat() {
   for (let i = -Math.ceil(width/10); i <= width/10; i++) {
     const x = middle + i * 5;
     const local = beat + i / 15;
-    const peak = Math.exp(-32 * (local - Math.round(local)) ** 2);
     const detail = Math.abs(Math.sin(i*1.74 + beat*2.2) * Math.cos(i*.24 - beat*1.3));
     const focus = Math.exp(-Math.abs(i)/35);
-    const swell = activeTempo ? peak : .4 + .35*Math.sin(local*3.4);
+    const swell = waveSwell(local);
     const h = 1 + (2 + focus*3) * detail + energy * (3 + 5*focus) * swell * (.4 + detail*.65);
     pen.globalAlpha = .35 + .55*focus + .1*detail;
     pen.beginPath();
@@ -918,12 +948,12 @@ function tick() {
     requestAnimationFrame(tick);
     return;
   }
-  animateBeat();
   const seek = $("seek");
   if (!seeking) {
     const next = seek.disabled ? 0 : localTime();
     if (Math.abs(+seek.value - next) >= .05) seek.value = next;
   }
+  animateBeat();
   const elapsed = time(+seek.value);
   if ($("elapsed").textContent !== elapsed) $("elapsed").textContent = elapsed;
   const progress = ((100 * seek.value) / seek.max || 0).toFixed(2) + "%";
