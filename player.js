@@ -86,7 +86,7 @@ export function youtube({
   // selected song progresses. Other listeners park at the shared time.
   let stalledTime;
   function prepare(status, delay) {
-    if (blocked) return report("blocked");
+    if (blocked) return report(denied ? "blocked" : "rejoining");
     if (!currentVideo()) return;
     if (status === 3) {
       if (delay === "ready") report("aligning");
@@ -143,7 +143,7 @@ export function youtube({
     if (calibrating()) return;
     const delay = hold();
     if (failed) return report("error");
-    if (blocked) return report(delay ? "blocked" : "rejoining");
+    if (blocked) return report(denied ? "blocked" : "rejoining");
     if (finished) return;
     const now = Date.now();
     const available = ready && !switching && currentVideo();
@@ -184,15 +184,37 @@ export function youtube({
   }
   // The iframe cannot distinguish a system pause from a tap. Only
   // GrooveDeck's explicit transport controls should request a room pause.
+  let retryTimer, retried = false, denied = false;
+  function resetAttempt() {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    retried = denied = false;
+  }
+  function autoplayDenied() {
+    if (!playing() || failed || !currentVideo() || player.getPlayerState() === 1 ||
+        retryTimer || (!requested && !switching && !blocked)) return;
+    // A delayed denial for a cue or an old play request must not freeze the room.
+    if (hold() && !blocked) return;
+    if (retried || blocked) return pauseHere(true);
+    retried = true;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      if (!playing() || hold() || !ready || failed || !currentVideo() ||
+          player.getPlayerState() === 1) return;
+      requested = true;
+      player.playVideo();
+    }, 200);
+  }
   function pauseHere(autoplay = false) {
+    denied = autoplay;
     switching = requested = false;
     blocked = true;
     playbackChanged();
-    report(autoplay || hold() ? "blocked" : "rejoining");
+    report(autoplay ? "blocked" : "rejoining");
   }
   function foreground() {
     if (document.hidden || !ready || failed || !playing() ||
-        finished || hold() || !currentVideo()) return;
+        finished || (hold() && (!blocked || denied)) || !currentVideo()) return;
     // A background tab may suspend JS before delivering the pause event.
     if (!blocked && player.getPlayerState() === 2 && (requested || switching)) pauseHere();
     if (blocked) unlock();
@@ -218,6 +240,7 @@ export function youtube({
     if (length > 0) duration(length);
     const delay = hold();
     if (!playing()) {
+      resetAttempt();
       fresh = false;
       requested = false;
       if (status === 1 || status === 3) player.pauseVideo();
@@ -265,6 +288,7 @@ export function youtube({
     }
   }
   async function select(id, rebuild = false) {
+    resetAttempt();
     resetCheck();
     stalledTime = undefined;
     joiningLive = fresh = false;
@@ -294,8 +318,13 @@ export function youtube({
     try {
       const YT = await loadAPI();
       if (token !== version) return;
-      const frame = document.createElement("div");
+      // Delegate autoplay before navigation, not after the iframe has loaded.
+      const frame = document.createElement("iframe");
       frame.id = "frame";
+      frame.title = "YouTube player";
+      frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+      const params = new URLSearchParams({ enablejsapi: "1", playsinline: "1", origin: location.origin });
+      frame.src = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?" + params;
       screen.replaceChildren(frame);
       player = new YT.Player(frame, {
         videoId: id,
@@ -303,19 +332,13 @@ export function youtube({
         events: {
           onReady: () => {
             if (token !== version) return;
-            const iframe = player.getIframe?.();
-            if (iframe && !iframe.allow?.includes("autoplay"))
-              iframe.allow = [iframe.allow, "autoplay"].filter(Boolean).join("; ");
             ready = true;
             if (localVolume !== undefined) setVolume(localVolume);
             fresh = true;
             sync();
           },
           onAutoplayBlocked: () => {
-            if (token === version && playing() && player.getPlayerState() !== 1) {
-              pauseHere(true);
-              notice("Autoplay blocked. Tap Play on this device to sync.");
-            }
+            if (token === version) autoplayDenied();
           },
           onError: () => {
             if (token === version) {
@@ -342,6 +365,7 @@ export function youtube({
             }
             if (e.data === 3 && hold() === "ready") report("aligning");
             if (e.data === 1) {
+              resetAttempt();
               const unlocked = blocked || joiningLive;
               joiningLive = false;
               blocked = false;
@@ -387,6 +411,7 @@ export function youtube({
   function resync() {
     if (!ready || failed) return notice("Wait for the player to load.");
     if (switching) return select(selected, true);
+    resetAttempt();
     blocked = requested = finished = false;
     drift.reset();
     if (interruption) {

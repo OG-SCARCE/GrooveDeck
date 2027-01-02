@@ -5,7 +5,7 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=50";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=56";
+import { youtube, readPlaylist } from "./player.js?v=57";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
@@ -429,11 +429,19 @@ function apply(s) {
   const banner = $("holdBanner");
   banner.hidden = !s.held || !!s.resumeAt;
   const delayed = s.delays?.flatMap((reason, i) =>
-    reason && !s.bypassed?.[i] ? [reason === "blocked" && i === s.selfIndex
-      ? "Autoplay blocked on this device" : s.names[i] + " — " + delayLabel(reason)] : []) || [];
+    reason && !s.bypassed?.[i] && !(reason === "blocked" && i === s.selfIndex)
+      ? [s.names[i] + " — " + delayLabel(reason)] : []) || [];
   const readyCount = s.syncStates?.filter(value => value === "ready").length || 0;
   banner.textContent = delayed.length ? "Paused · " + delayed.join(" · ") :
     "Getting everyone ready · " + readyCount + " / " + s.count;
+  if (!banner.hidden && myDelay() === "blocked" && yt.isBlocked()) {
+    const enable = document.createElement("button");
+    enable.className = "primary";
+    enable.textContent = "Enable sound";
+    enable.onclick = yt.unlock;
+    if (!delayed.length) banner.textContent = "";
+    banner.prepend(enable);
+  }
   if (!banner.hidden && s.isHost)
     s.names.forEach((name, i) => {
       if (canContinue(i) && s.delays[i]) banner.append(continueButton(i, name));
@@ -931,7 +939,7 @@ function delayLabel(reason) {
     idle: "No track", paused: "Paused", solo: "Playing", synced: "Synced",
     syncing: "Syncing…", aligning: "Aligning…", ready: "Ready",
     ad: "Ad playing", loading: "Waiting for playback",
-    rejoining: "Playback paused on device", blocked: "Autoplay blocked", error: "Not ready · Player error",
+    rejoining: "Playback paused on device", blocked: "Waiting for sound", error: "Not ready · Player error",
   })[reason] || "Connecting…";
 }
 function canContinue(i) {
