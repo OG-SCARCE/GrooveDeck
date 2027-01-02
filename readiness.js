@@ -8,10 +8,31 @@ export function playbackLeader(room) {
 
 // The coordinator owns the frozen song position and the common start time.
 // Only a player paused at that position can acknowledge this hold.
-export function readiness(refresh, leadMs = 180) {
+export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
   const states = new Map();
   const bypassed = new Set();
-  let source, round, deadline, timer, checkpoint;
+  let source, round, deadline, timer, checkpoint, prepareTimer, starting;
+  function stopPreparing() {
+    clearTimeout(prepareTimer);
+    starting = false;
+  }
+  function prepareStart(room, now) {
+    // Start a room clock only after the participants have cued the same track.
+    starting = true;
+    room.at = now;
+    checkpoint = room.position;
+    round = crypto.randomUUID();
+    for (const id of states.keys()) states.set(id, "aligning");
+    prepareTimer = setTimeout(() => {
+      if (!starting) return;
+      // A suspended tab may never report. It catches up when it wakes.
+      for (const [id, state] of states) {
+        if (state === "aligning") states.set(id, "loading");
+      }
+      refresh();
+    }, prepareMs);
+    prepareTimer.unref?.();
+  }
   function cancelResume() {
     clearTimeout(timer);
     deadline = 0;
@@ -25,6 +46,7 @@ export function readiness(refresh, leadMs = 180) {
     timer.unref?.();
   }
   function clear() {
+    stopPreparing();
     cancelResume();
     states.clear();
     bypassed.clear();
@@ -48,6 +70,7 @@ export function readiness(refresh, leadMs = 180) {
       reason = round ? "aligning" : "syncing";
     }
     if (old === reason) return;
+    if (starting && (data.round !== round || (deadline && Date.now() >= deadline))) return;
     if (reason === "ready") {
       if (!round || data.round !== round) return;
     } else if (reason === "synced" || reason === "syncing") {
@@ -75,7 +98,11 @@ export function readiness(refresh, leadMs = 180) {
     }
     bypassed.delete(ids[0]);
     if (active) {
-      for (const id of ids) if (!states.has(id)) states.set(id, round ? "aligning" : "syncing");
+      for (const id of ids) if (!states.has(id)) {
+        // Once scheduled, a new arrival joins the same start without moving it.
+        states.set(id, deadline ? "rejoining" : round ? "aligning" : "syncing");
+      }
+      if (!round && room.waiting) prepareStart(room, now);
       const delayed = value => ["blocked","error"].includes(value);
       if (!round && ids.some(id => !bypassed.has(id) && delayed(states.get(id)))) {
         if (!room.waiting) room.position += Math.max(0, now - room.at) / 1000;
@@ -95,12 +122,14 @@ export function readiness(refresh, leadMs = 180) {
         if (!ids.every(id => bypassed.has(id) || catchingUp(states.get(id)) || states.get(id) === "ready")) cancelResume();
         else if (!deadline) {
           // Give the resume packet time to reach peers before the shared start.
-          deadline = now + leadMs;
-          timer = setTimeout(wake, leadMs);
+          const lead = starting ? Math.max(leadMs, 400) : leadMs;
+          deadline = now + lead;
+          timer = setTimeout(wake, lead);
           timer.unref?.();
         } else if (now >= deadline) {
           room.waiting = false;
           room.at = deadline;
+          stopPreparing();
           cancelResume();
           round = null;
           for (const id of ids)

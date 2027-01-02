@@ -5,13 +5,13 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=50";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=45";
+import { youtube, readPlaylist } from "./player.js?v=54";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=40")).createRooms(notice),
+    : (await import("./rooms.js?v=54")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -97,10 +97,7 @@ function control(index = state.index, playing = state.playing, pos = 0) {
 function step(delta) {
   control((state.index + delta + state.tracks.length) % state.tracks.length);
 }
-// Joining live playback is local, including after a refresh.
-let restoringRoom = false, rejoining = false;
 function playControl() {
-  if (rejoining) return { action: "join", label: "Join live playback" };
   if (state.playing && yt.isBlocked()) return { action: "unlock", label: "Play on this device" };
   if (state.playing && state.held && !localStart())
     return { action: "wait", label: "Waiting for playback to resume" };
@@ -115,7 +112,6 @@ function renderPlay() {
 }
 function toggle() {
   const {action} = playControl();
-  if (action === "join") return yt.joinLive();
   if (action === "unlock") return yt.unlock();
   if (action === "wait") return;
   control(state.index, !state.playing, position());
@@ -123,9 +119,15 @@ function toggle() {
 const myDelay = () => state.delays?.[state.selfIndex];
 const locallyDelayed = () => ["ad","loading"].includes(myDelay());
 function reportDelay(reason) {
-  if (rejoining && reason !== "rejoining") return;
-  if (state.code && state.playing && track().video && state.count > 1)
-    socket.emit("readiness", { trackId: track().trackId, round: state.round, reason });
+  if (state.code && state.playing && track().video && state.count > 1) {
+    const report = { trackId: track().trackId, round: state.round, reason };
+    // A host report can immediately broadcast a new snapshot. Finish applying
+    // this one first so an older timer cannot replace the new start time.
+    queueMicrotask(() => {
+      if (state.playing && track().trackId === report.trackId && state.round === report.round)
+        socket.emit("readiness", report);
+    });
+  }
 }
 function toolLabel(id, label) {
   const button = $(id);
@@ -141,12 +143,6 @@ function videoLayout() {
 }
 const yt = youtube({
   playbackChanged: renderPlay,
-  rejoining: () => rejoining,
-  joined: () => {
-    rejoining = false;
-    renderPlay();
-    reportDelay(state.held ? "aligning" : "syncing");
-  },
   authority: () => socket.peerRoom && state.isHost,
   reference: () => Math.max(0, position() + (socket.hostBias ?? 0)),
   calibrating: () => socket.calibrating,
@@ -329,14 +325,6 @@ socket.on("disconnect", () => {
 });
 socket.on("state", (s) => {
   if (s.code) {
-    // Only the first room snapshot should arm the local Play button.
-    // Later roster changes and new songs must not interrupt active players.
-    const newListener = !s.isHost && s.code !== state.code;
-    if (restoringRoom || newListener) {
-      const shared = newListener || s.count > 1 || saved?.shared;
-      rejoining = !!(shared && s.playing && s.tracks[s.index]?.video);
-      restoringRoom = false;
-    }
     if (reconnecting) {
       stopRetry();
       dismissBoot();
@@ -386,12 +374,10 @@ function scheduleResume() {
   clearTimeout(startTimer);
   if (!state.resumeAt) return;
   const left = state.resumeAt - roomNow();
-  if (left <= 0) return sync();
+  if (left <= 0) { renderPlay(); return sync(); }
   startTimer = setTimeout(scheduleResume, Math.ceil(left));
 }
 function apply(s) {
-  if (!s.code || !s.playing || !s.tracks[s.index]?.video) rejoining = false;
-  if (!s.code) restoringRoom = false;
   if (!s.code) closePoll();
   const empty = !s.tracks.length;
   $("empty").hidden = !empty;
@@ -411,7 +397,7 @@ function apply(s) {
   if (added)
     notice(
       s.tracks.length === 1
-        ? "First track ready. Press play."
+        ? "Starting playback…"
         : "Queue updated",
     );
   $("room").hidden = !s.code;
@@ -444,7 +430,9 @@ function apply(s) {
   const delayed = s.delays?.flatMap((reason, i) =>
     reason && !["ad","loading"].includes(reason) && !s.bypassed?.[i] ? [reason === "blocked" && i === s.selfIndex
       ? "Autoplay blocked on this device" : s.names[i] + " — " + delayLabel(reason)] : []) || [];
-  banner.textContent = delayed.length ? "Paused · " + delayed.join(" · ") : "Aligning players…";
+  const readyCount = s.syncStates?.filter(value => value === "ready").length || 0;
+  banner.textContent = delayed.length ? "Paused · " + delayed.join(" · ") :
+    "Getting everyone ready · " + readyCount + " / " + s.count;
   if (!banner.hidden && s.isHost)
     s.names.forEach((name, i) => {
       if (canContinue(i) && s.delays[i]) banner.append(continueButton(i, name));
@@ -483,8 +471,6 @@ function apply(s) {
   scheduleResume();
   sync();
   renderPlay();
-  if (rejoining && s.count > 1 && s.syncStates?.[s.selfIndex] !== "rejoining")
-    reportDelay("rejoining");
 }
 const authors = new Map(), titles = new Map(),
   requests = new Map(),
@@ -831,7 +817,7 @@ function animateBeat() {
   const now = performance.now();
   if (now - lastDraw < 25 || !width) return;
   lastDraw = now;
-  const moving = !reduced.matches && !rejoining && !yt.isBlocked() && state.playing && ((!state.waiting && !state.held) || localStart()) &&
+  const moving = !reduced.matches && !yt.isBlocked() && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !locallyDelayed() && (track().video || (!audio.paused && audio.readyState >= 3));
   const spinning = !!moving && (!track().video || yt.isPlaying());
   $("queue").classList.toggle("rolling", spinning);
@@ -945,7 +931,7 @@ function delayLabel(reason) {
     idle: "No track", paused: "Paused", solo: "Playing", synced: "Synced",
     syncing: "Syncing…", aligning: "Aligning…", ready: "Ready",
     ad: "Ad playing · Room continuing", loading: "Buffering · Room continuing",
-    rejoining: "Waiting to join playback", blocked: "Autoplay blocked", error: "Not ready · Player error",
+    rejoining: "Playback paused on device", blocked: "Autoplay blocked", error: "Not ready · Player error",
   })[reason] || "Connecting…";
 }
 function canContinue(i) {
@@ -1336,7 +1322,6 @@ setInterval(() => {
 $("resync").onclick = () => {
   if (!reduced.matches) $("resync").querySelector("svg").animate(
     [{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}],{duration:650,easing:"ease-out"});
-  if (rejoining) return yt.joinLive();
   if (myDelay() === "error") {
     reportDelay("aligning");
     yt.select(track().video, true);
@@ -1347,7 +1332,6 @@ tick();
 const code = new URLSearchParams(location.search).get("room");
 const saved = code && history.state?.room === code && readSession(code);
 if (saved) {
-  restoringRoom = true;
   reconnecting = true;
   $("bootStatus").textContent = "Restoring · " + code;
   const restored = socket.peerRoom && saved.host ? await hydrate(saved) : saved;

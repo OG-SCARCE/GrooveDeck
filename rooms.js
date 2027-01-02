@@ -1,6 +1,6 @@
 import { roomClock, hostReference } from "./sync.js?v=40";
 import { setTempo } from "./tempo.js?v=21";
-import { readiness, catchingUp, playbackLeader } from "./readiness.js?v=40";
+import { readiness, catchingUp, playbackLeader } from "./readiness.js?v=54";
 import { playbackPoll } from "./polls.js";
 import { removeEntry } from "./queue.js";
 
@@ -154,7 +154,7 @@ export function createRooms(notice) {
     clearTimeout(timer);
     Object.assign(room, {
       waiting: Boolean(
-        !live && room.syncStates?.[0] !== "rejoining" && tracks[d.index].video &&
+        !live && tracks[d.index].video &&
         d.playing &&
         (room.index !== d.index || !room.playing || room.waiting),
       ),
@@ -206,6 +206,7 @@ export function createRooms(notice) {
     const session = peer;
     serial = serial.then(() => {
       if (peer !== session || !peer) return;
+      const empty = !tracks.length;
       for (const data of Array.isArray(item) ? item : [item]) {
         const t = videoTrack(data, tracks.length);
         if (!t) break;
@@ -215,7 +216,8 @@ export function createRooms(notice) {
         t.request = host ? !!data.request : !Array.isArray(item);
         place(t, slot);
       }
-      if (!host) broadcast();
+      if (!host && empty && tracks.length) control({ index: 0, playing: true, position: 0 });
+      else if (!host) broadcast();
     });
   }
   function eject(c) {
