@@ -18,7 +18,10 @@ const directory = partyDirectory(socket);
 const paths = {
   plus: "M12 4v16M4 12h16",
   sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
-  list: "M4 6h16M4 12h16M4 18h9",
+  list: "M3 5h17M3 11h10M3 17h6M17 17V10l4-1M17 17a3 2.6 0 1 1-6 0 3 2.6 0 1 1 6 0",
+  close: "M6 6l12 12M6 18 18 6",
+  moon: "M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z",
+  check: "M4 12l5 5L20 6",
   forward: "M5 5l11 7-11 7zM18 5v14",
   back: "M19 5L8 12l11 7zM6 5v14",
   play: "M6 4l13 8-13 8z",
@@ -26,10 +29,10 @@ const paths = {
   lock: "M6 10V7a6 6 0 0 1 12 0v3M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm7 5v2",
   copy: "M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2",
   exit: "M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11m-4-4 4 4-4 4",
-  listeners: "M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 6.7M18 14a5 5 0 0 1 4 5v1",
+  listeners: "M3 14v-2a9 9 0 0 1 18 0v2M3 14a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zM21 14a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z",
 };
 const icon = (k) =>
-  `<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="${["back", "forward", "play", "pause"].includes(k) ? "currentColor" : "none"}"><path d="${paths[k]}"/></svg>`;
+  `<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="${["back", "forward", "play", "pause"].includes(k) ? "currentColor" : "none"}"><path d="${paths[k]}"/></svg>`;
 document
   .querySelectorAll("[data-icon]")
   .forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
@@ -106,7 +109,10 @@ function playControl() {
 function renderPlay() {
   const {action, label} = playControl();
   const button = $("play");
-  button.innerHTML = icon(action === "pause" ? "pause" : "play");
+  if (button.dataset.action !== action) {
+    button.dataset.action = action;
+    button.innerHTML = icon(action === "pause" ? "pause" : "play");
+  }
   button.disabled = !state.tracks.length || action === "wait";
   toolLabel("play", label);
 }
@@ -556,6 +562,7 @@ function cover(el, t) {
   el.style.backgroundPosition = "center";
 }
 // Keep the waveform mounted so its rhythm survives queue and layout updates.
+const levels = document.querySelector(".levels");
 const waveBars = document.createElement("canvas");
 waveBars.className = "waveBars";
 waveBars.setAttribute("aria-hidden", "true");
@@ -610,7 +617,7 @@ function render(rebuild = false) {
     w = stage.clientWidth || $("screen").clientWidth,
     h = stage.clientHeight || $("screen").clientHeight,
     n = state.tracks.length;
-  const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * 0.81),
+  const size = Math.min(w * (w < 720 ? 0.67 : 0.32), h * (shelf ? 0.81 : 0.77)),
     rw = ruler.clientWidth || 1,
     step = Math.min(145, rw / (rw < 720 ? 5 : 10));
   // Rasterize the jewel case at higher resolution before the perspective transform.
@@ -709,7 +716,8 @@ function render(rebuild = false) {
     cover(song.firstElementChild.firstElementChild, t);
     const details = song.children[1];
     const titleLine = details.firstElementChild;
-    titleLine.textContent = pad(i + 1) + "  " + t.title;
+    song.dataset.number = pad(i + 1);
+    titleLine.textContent = t.title;
     if (state.code) {
       const credit = document.createElement("span");
       credit.className = "credit";
@@ -722,7 +730,7 @@ function render(rebuild = false) {
     if (t.video && (t.title.startsWith("YouTube ·") || !authors.has(t.video)))
       lookup(t.video).then((title) => {
         if (title && song.isConnected) {
-          titleLine.textContent = pad(i + 1) + "  " + title;
+          titleLine.textContent = title;
           const visible = cases.get(key);
           if (visible) visible.ariaLabel = title;
           if (track().src === t.src) {
@@ -762,7 +770,11 @@ function render(rebuild = false) {
     stage.classList.remove("resizing");
   }
 }
-$("theme").onclick = () => document.body.classList.toggle("light");
+$("theme").onclick = () => {
+  const light = document.body.classList.toggle("light");
+  $("theme").innerHTML = icon(light ? "moon" : "sun");
+  toolLabel("theme", light ? "Switch to dark mode" : "Switch to light mode");
+};
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("play").onclick = toggle;
@@ -830,6 +842,7 @@ function animateBeat() {
     !locallyDelayed() && (track().video || (!audio.paused && audio.readyState >= 3));
   const spinning = !!moving && (!track().video || yt.isPlaying());
   $("queue").classList.toggle("rolling", spinning);
+  levels.classList.toggle("active", spinning);
   if (!$("videoDock").hidden) {
     const motor = !!moving;
     const panel = $("videoDock");
@@ -1115,6 +1128,12 @@ $("leave").onclick = leave;
 $("invite").onclick = async () => {
   try {
     await navigator.clipboard.writeText(location.href);
+    const copy = $("invite").querySelector("svg");
+    if (copy) copy.outerHTML = icon("check");
+    setTimeout(() => {
+      const current = $("invite").querySelector("svg");
+      if (current) current.outerHTML = icon("copy");
+    }, 1400);
     notice("Invite link copied");
   } catch {
     prompt("Copy this link", location.href);

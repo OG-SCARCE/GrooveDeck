@@ -19,7 +19,9 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=56" />
+  <link rel="preload" href="./fonts/space.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/plex.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=58" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -50,13 +52,13 @@
     <nav id="lobby">
       <button id="create" class="primary">
         <i data-icon="plus"></i>Create room</button
-      ><button id="join">Join room</button>
+      ><button id="join"><i data-icon="listeners"></i>Join room</button>
     </nav>
     <button id="theme" aria-label="Toggle light mode">
       <i data-icon="sun"></i>
     </button>
     <nav id="room" aria-label="Room controls" hidden>
-      <button id="invite" title="Copy invite link"></button>
+      <button id="invite" aria-label="Copy room invite" title="Copy invite link"></button>
       <span id="hostBadge" hidden>Host</span>
       <button id="members" aria-haspopup="dialog" title="Show listeners"></button>
       <button id="leave"><i data-icon="exit"></i>Leave</button>
@@ -69,7 +71,7 @@
       <p id="emptyHint"></p>
       <div class="choices">
         <button class="primary" id="first">+ Add song</button
-        ><button id="firstList">Import playlist</button>
+        ><button id="firstList"><i data-icon="list"></i>Import playlist</button>
       </div>
     </section>
     <main id="stage" aria-label="Disc collection"></main>
@@ -107,7 +109,7 @@
               <input type="range" id="tapeVolume" min="0" max="100" value="100" aria-label="My volume">
             </label>
             <div id="syncTools" hidden>
-              <button id="resync" aria-label="Sync with room"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M20 10a8.2 8.2 0 0 0-14-4L3 9m0-6v6h6M4 14a8.2 8.2 0 0 0 14 4l3-3m0 6v-6h-6"/></svg></button>
+              <button id="resync" aria-label="Sync with room"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M20 10a8.2 8.2 0 0 0-14-4L3 9m0-6v6h6M4 14a8.2 8.2 0 0 0 14 4l3-3m0 6v-6h-6"/></svg>Sync</button>
             </div>
           </div>
         </div>
@@ -118,7 +120,7 @@
   <section id="ruler" aria-label="Track selector"></section>
   <footer>
     <section class="meta">
-      <div><b id="num"></b><span id="artist" hidden><span></span></span></div>
+      <div><span class="levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b id="num"></b><span id="artist" hidden><span></span></span></div>
       <h1 id="title"><span></span></h1>
     </section>
     <section class="player">
@@ -158,7 +160,7 @@
     <div id="voteTime"></div>
   </dialog>
   <dialog id="modal">
-    <button id="close" aria-label="Close">✕</button>
+    <button id="close" aria-label="Close"><i data-icon="close"></i></button>
     <h2 id="heading"></h2>
     <form id="form">
       <label>Your name
@@ -183,11 +185,11 @@
       <div id="partyList"></div>
     </section>
     <div id="queue"></div>
-    <button id="queueAdd" class="primary">+ Add song</button>
+    <button id="queueAdd" class="primary"><i data-icon="plus"></i>Add song</button>
     <p id="error"></p>
   </dialog>
   <dialog id="listeners" aria-labelledby="listenerTitle">
-    <button id="closeListeners" aria-label="Close">✕</button>
+    <button id="closeListeners" aria-label="Close"><i data-icon="close"></i></button>
     <h2 id="listenerTitle">Listening now</h2>
     <div id="lockRow"><div><b id="lockStatus"></b><p id="lockHelp"></p></div>
       <button id="lockRoom"></button>
@@ -203,7 +205,7 @@
     </form>
   </dialog>
   <dialog id="library">
-    <button id="dismiss" aria-label="Close">✕</button>
+    <button id="dismiss" aria-label="Close"><i data-icon="close"></i></button>
     <h2>Add song</h2>
     <form id="search">
       <label for="query">YouTube Music</label>
@@ -217,10 +219,10 @@
       <button class="primary" id="find">Search</button>
     </form>
     <p id="hint" role="status"></p>
-    <button id="importList" hidden>Import YouTube playlist</button>
+    <button id="importList" hidden><i data-icon="list"></i>Import YouTube playlist</button>
   </dialog>
   <dialog id="importer">
-    <button id="cancelList" aria-label="Close">✕</button>
+    <button id="cancelList" aria-label="Close"><i data-icon="close"></i></button>
     <h2>Import playlist</h2>
     <form id="listForm">
       <label for="listUrl">YouTube or YouTube Music playlist link</label>
@@ -238,6 +240,6 @@
   <button id="unlock" hidden>Tap to listen</button>
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
-  <script type="module" src="./start.js?v=57"></script>
+  <script type="module" src="./start.js?v=58"></script>
 </body>
 </html>
