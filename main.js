@@ -635,49 +635,13 @@ async function sharpenCase(el, video) {
 let lastCaseSize;
 const cases = new Map();
 let glowTray;
-let cancelExchange;
-
-// Keep the centre tray fixed while the surrounding collection moves.
-// Only the outgoing artwork is copied. Playback never waits for the animation.
-function exchangeDisc(previous, tray) {
-  const holder = tray.parentElement;
-  const outgoing = previous.firstElementChild.cloneNode(true);
-  outgoing.style.setProperty("--art", previous.parentElement.style.getPropertyValue("--art"));
-  outgoing.classList.add("ejected");
-  outgoing.setAttribute("aria-hidden", "true");
-  tray.append(outgoing);
-  holder.classList.add("exchanging");
-  const eject = outgoing.animate([
-    {transform:"translateX(0) scale(1)"},
-    {transform:"translateY(-2%) scale(1.035)", offset:.23},
-    {transform:"translate(-70%,-3%) scale(1.035)", opacity:1, offset:.74},
-    {transform:"translate(-108%,-3%) scale(1.02)", opacity:0}
-  ], {duration:420, easing:"cubic-bezier(.45,0,.55,1)", fill:"forwards"});
-  const insert = tray.firstElementChild.animate([
-    {transform:"translate(105%,-3%) scale(1.03)", opacity:0},
-    {transform:"translate(72%,-3%) scale(1.03)", opacity:1, offset:.22},
-    {transform:"translateX(0) scale(1.02)", offset:.82},
-    {transform:"translateX(0) scale(1)"}
-  ], {delay:275, duration:530, easing:"cubic-bezier(.24,.56,.32,1)", fill:"backwards"});
-  const refill = previous.firstElementChild.animate([{opacity:0},{opacity:1}],
-    {delay:415, duration:210, fill:"backwards"});
-  const cleanup = () => {
-    insert.onfinish = null;
-    for (const anim of [eject, insert, refill]) anim.cancel();
-    outgoing.remove();
-    holder.classList.remove("exchanging");
-    cancelExchange = null;
-  };
-  cancelExchange = cleanup;
-  insert.onfinish = cleanup;
-}
 function enableCaseTilt(el) {
   function reset() {
     el.classList.remove("tilting");
     el.style.removeProperty("--tilt");
   }
   el.onpointermove = e => {
-    if (el.classList.contains("exchanging") || reduced.matches || e.pointerType !== "mouse" || e.buttons) return;
+    if (reduced.matches || e.pointerType !== "mouse" || e.buttons) return;
     const rect = el.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width - .5;
     const y = (e.clientY - rect.top) / rect.height - .5;
@@ -687,8 +651,10 @@ function enableCaseTilt(el) {
   el.onpointerleave = el.onpointercancel = el.onpointerdown = reset;
 }
 reduced.addEventListener("change", () => {
-  cancelExchange?.();
-  for (const el of cases.values()) el.onpointerleave();
+  for (const el of cases.values()) {
+    el.onpointerleave();
+    el.style.removeProperty("translate");
+  }
 });
 function render(rebuild = false) {
   const shelf = Boolean(state.code);
@@ -715,7 +681,6 @@ function render(rebuild = false) {
   tune(state.index, n, step, rebuild);
   const queue = $("queue");
   if (rebuild) queue.replaceChildren();
-  const previous = glowTray;
   glowTray = null;
   const keep = new Set();
   state.tracks.forEach((t, i) => {
@@ -749,7 +714,6 @@ function render(rebuild = false) {
         cases.set(key, el);
         stage.append(el);
       }
-      el.style.setProperty("--wave-delay", (-.48 * (i % 12)) + "s");
       el.dataset.index = i;
       el.dataset.offset = d;
       const x = sign * (shelf ? 0.735 + (a - 1) * 0.395 : 0.755 + (a - 1) * 0.455);
@@ -768,7 +732,10 @@ function render(rebuild = false) {
         el.style.opacity = !a ? 1 : Math.min(1, Math.max(.12, .48 + edge * 2.6));
       }
       el.classList.toggle("selected", !a);
-      if (!a) glowTray = el.firstElementChild;
+      if (!a) {
+        glowTray = el.firstElementChild;
+        el.style.removeProperty("translate");
+      }
       if (shelf && a < radius) sharpenCase(el, t.video);
     }
     if (a <= 1 + rw / (2 * step)) {
@@ -843,11 +810,6 @@ function render(rebuild = false) {
     }
     $("queue").append(row);
   });
-  if (previous !== glowTray || resized) {
-    cancelExchange?.();
-    if (previous && glowTray && !resized && !reduced.matches && !document.hidden)
-      exchangeDisc(previous, glowTray);
-  }
   for (const [key, el] of cases) {
     if (!keep.has(key)) {
       el.remove();
@@ -929,12 +891,34 @@ function waveSwell(phase) {
   return activeTempo ? Math.exp(-32 * (phase - Math.round(phase)) ** 2)
     : .4 + .35 * Math.sin(phase * 3.4);
 }
+// Move the neighbours separately from their carousel transform and mouse tilt.
+// A crest travels out from the centre on each beat. Blend back to a slow
+// travelling wave on pause or when the recording has no timing data.
+function swayCases(now, beat) {
+  if (reduced.matches) {
+    for (const el of cases.values()) if (el.style.translate) el.style.removeProperty("translate");
+    return;
+  }
+  const strength = activeTempo ? energy : .6 * energy;
+  for (const el of cases.values()) {
+    const offset = Number(el.dataset.offset);
+    if (!offset) continue;
+    const rest = 3.5 * Math.sin(now * .00105 - offset * .56);
+    const phase = beat - (Math.abs(offset) - 1) * .155;
+    const pulse = 3 - 10 * waveSwell(phase);
+    const y = rest + strength * (pulse - rest);
+    el.style.translate = "0 " + y.toFixed(2) + "px";
+  }
+}
 function animateBeat() {
   const now = performance.now();
-  if (now - lastDraw < 25 || !width) return;
-  lastDraw = now;
+
   const moving = !reduced.matches && !yt.isBlocked() && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !locallyDelayed() && (track().video ? yt.isPlaying() : !audio.paused && audio.readyState >= 3);
+  if (moving) lastBeat = beatAt(activeTempo, track().video ? displayedTime : audio.currentTime);
+  swayCases(now, lastBeat);
+  if (now - lastDraw < 25 || !width) return;
+  lastDraw = now;
   const spinning = !!moving;
   $("stage").classList.toggle("playing", spinning);
   $("queue").classList.toggle("rolling", spinning);
@@ -951,7 +935,7 @@ function animateBeat() {
   if (!moving && energy < .01 && color === lastColor) return;
   lastColor = color;
   energy += ((moving ? 1 : 0) - energy) * .24;
-  if (moving) lastBeat = beatAt(activeTempo, track().video ? displayedTime : audio.currentTime);
+
   const beat = lastBeat;
   if (moving && glowTray) {
     const intensity = .14 + (activeTempo ? .78 : .44) * waveSwell(beat);
