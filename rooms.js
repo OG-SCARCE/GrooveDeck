@@ -1,6 +1,6 @@
 import { roomClock, hostReference } from "./sync.js?v=40";
 import { setTempo } from "./tempo.js?v=21";
-import { readiness, catchingUp, playbackLeader } from "./readiness.js?v=54";
+import { readiness, catchingUp, playbackLeader } from "./readiness.js?v=55";
 import { playbackPoll } from "./polls.js";
 import { removeEntry } from "./queue.js";
 

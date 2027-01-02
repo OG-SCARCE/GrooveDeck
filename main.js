@@ -5,13 +5,13 @@ import { validTempo, titleTempo, findTempo, beatAt } from "./tempo.js?v=22";
 import { ambient, thumbnail } from "./ambient.js?v=50";
 import { remember, readSession, forget, hydrate, prune } from "./resume.js?v=38";
 import { videoId, videoTrack, playlistId } from "./videos.js?v=13";
-import { youtube, readPlaylist } from "./player.js?v=54";
+import { youtube, readPlaylist } from "./player.js?v=55";
 import { cleanName, cleanParty } from "./names.js?v=26";
 import { catalog } from "./catalog.js";
 const $ = (id) => document.getElementById(id),
   socket = window.io
     ? io()
-    : (await import("./rooms.js?v=54")).createRooms(notice),
+    : (await import("./rooms.js?v=55")).createRooms(notice),
   audio = $("audio"),
   modal = $("modal");
 const directory = partyDirectory(socket);
@@ -147,7 +147,7 @@ const yt = youtube({
   reference: () => Math.max(0, position() + (socket.hostBias ?? 0)),
   calibrating: () => socket.calibrating,
   shared: () => !!state.code && state.count > 1,
-  hold: () => state.held && !localStart() && !locallyDelayed() ? state.syncStates[state.selfIndex] : null,
+  hold: () => state.held && !localStart() && !state.bypassed?.[state.selfIndex] ? state.syncStates[state.selfIndex] : null,
   reportDelay,
   notice,
   position,
@@ -344,6 +344,7 @@ function enter(code, create, name, partyName) {
   if (!socket.connected) {
     return notice("Waiting for connection");
   }
+  yt.warmUp();
   socket
     .timeout(5000)
     .emit("enter", { code, create, name, partyName, index: state.index }, (err, msg) => {
@@ -428,7 +429,7 @@ function apply(s) {
   const banner = $("holdBanner");
   banner.hidden = !s.held || !!s.resumeAt;
   const delayed = s.delays?.flatMap((reason, i) =>
-    reason && !["ad","loading"].includes(reason) && !s.bypassed?.[i] ? [reason === "blocked" && i === s.selfIndex
+    reason && !s.bypassed?.[i] ? [reason === "blocked" && i === s.selfIndex
       ? "Autoplay blocked on this device" : s.names[i] + " — " + delayLabel(reason)] : []) || [];
   const readyCount = s.syncStates?.filter(value => value === "ready").length || 0;
   banner.textContent = delayed.length ? "Paused · " + delayed.join(" · ") :
@@ -930,13 +931,12 @@ function delayLabel(reason) {
   return ({
     idle: "No track", paused: "Paused", solo: "Playing", synced: "Synced",
     syncing: "Syncing…", aligning: "Aligning…", ready: "Ready",
-    ad: "Ad playing · Room continuing", loading: "Buffering · Room continuing",
+    ad: "Ad playing", loading: "Waiting for playback",
     rejoining: "Playback paused on device", blocked: "Autoplay blocked", error: "Not ready · Player error",
   })[reason] || "Connecting…";
 }
 function canContinue(i) {
   return state.isHost && state.held && !state.resumeAt && i > 0 &&
-    !["ad","loading","rejoining"].includes(state.syncStates[i]) &&
     state.kickIds?.[i - 1] && !state.bypassed?.[i] && state.syncStates[i] !== "ready";
 }
 function continueButton(i, name) {
@@ -1067,7 +1067,7 @@ function browseParties() {
 $("refreshParties").onclick = browseParties;
 modal.addEventListener("close", () => { stopBrowsing?.(); stopBrowsing = null; });
 function open(join, create = false) {
-  const title = create ? "Create room" : "Join room";
+  const title = create ? "Create room" : "Join & listen";
   $("heading").textContent = join ? title : "Playlist";
   $("enterRoom").textContent = title;
   $("codeField").hidden = $("code").disabled = create;

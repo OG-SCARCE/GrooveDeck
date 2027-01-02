@@ -1,4 +1,4 @@
-// Ads, buffering and rejoining affect only the local player.
+// These devices cannot supply a reliable playback clock.
 export const catchingUp = value => ["ad","loading","rejoining"].includes(value);
 export function playbackLeader(room) {
   if (!catchingUp(room?.syncStates?.[0])) return 0;
@@ -25,7 +25,7 @@ export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
     for (const id of states.keys()) states.set(id, "aligning");
     prepareTimer = setTimeout(() => {
       if (!starting) return;
-      // A suspended tab may never report. It catches up when it wakes.
+      // Show slow listeners to the host. Never treat a timeout as consent to start.
       for (const [id, state] of states) {
         if (state === "aligning") states.set(id, "loading");
       }
@@ -70,7 +70,7 @@ export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
       reason = round ? "aligning" : "syncing";
     }
     if (old === reason) return;
-    if (starting && (data.round !== round || (deadline && Date.now() >= deadline))) return;
+    if (round && (data.round !== round || (deadline && Date.now() >= deadline))) return;
     if (reason === "ready") {
       if (!round || data.round !== round) return;
     } else if (reason === "synced" || reason === "syncing") {
@@ -99,27 +99,28 @@ export function readiness(refresh, leadMs = 180, prepareMs = 8000) {
     bypassed.delete(ids[0]);
     if (active) {
       for (const id of ids) if (!states.has(id)) {
-        // Once scheduled, a new arrival joins the same start without moving it.
-        states.set(id, deadline ? "rejoining" : round ? "aligning" : "syncing");
+        // Arrivals during preparation also have to confirm the checkpoint.
+        states.set(id, round ? "aligning" : "syncing");
       }
       if (!round && room.waiting) prepareStart(room, now);
-      const delayed = value => ["blocked","error"].includes(value);
+      const delayed = value => ["blocked","error","ad","loading"].includes(value);
       if (!round && ids.some(id => !bypassed.has(id) && delayed(states.get(id)))) {
         if (!room.waiting) room.position += Math.max(0, now - room.at) / 1000;
         room.at = now;
         room.waiting = true;
         round = crypto.randomUUID();
         checkpoint = room.position;
-        for (const id of ids) if (!delayed(states.get(id)) && !catchingUp(states.get(id))) states.set(id,"aligning");
+        for (const id of ids) if (!delayed(states.get(id))) states.set(id,"aligning");
       }
       // A voted seek during a hold invalidates acknowledgements of the old position.
       if (round && checkpoint !== room.position) {
+        cancelResume();
         checkpoint = room.position;
         round = crypto.randomUUID();
         for (const id of ids) if (states.get(id) === "ready") states.set(id,"aligning");
       }
       if (round) {
-        if (!ids.every(id => bypassed.has(id) || catchingUp(states.get(id)) || states.get(id) === "ready")) cancelResume();
+        if (!ids.every(id => bypassed.has(id) || states.get(id) === "ready")) cancelResume();
         else if (!deadline) {
           // Give the resume packet time to reach peers before the shared start.
           const lead = starting ? Math.max(leadMs, 400) : leadMs;
