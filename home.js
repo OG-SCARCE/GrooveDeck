@@ -5,10 +5,15 @@ export function setupHome(pauseDemo) {
   const level = get("testGain");
   const status = get("testStatus");
   const stop = get("stopTone");
-  let ctx, current;
+  const hz = get("testHz");
+  const ramps = {
+    bass: {from: 120, to: 40, seconds: 5, label: "Bass test"},
+    frequency: {from: 40, to: 12000, seconds: 10, label: "Frequency sweep"}
+  };
+  let ctx, current, meter;
   const volume = () => Number(level.value) * .0008;
 
-  function finish(message = "Choose a channel") {
+  function finish(message = "Choose a test") {
     if (current) {
       const { tone, gain } = current;
       current = null;
@@ -16,6 +21,8 @@ export function setupHome(pauseDemo) {
       gain.gain.setTargetAtTime(0, ctx.currentTime, .006);
       tone.stop(ctx.currentTime + .04);
     }
+    clearInterval(meter);
+    hz.textContent = "Standby";
     delete tester.dataset.mode;
     keys.forEach(key => key.setAttribute("aria-pressed", "false"));
     status.textContent = message;
@@ -29,16 +36,27 @@ export function setupHome(pauseDemo) {
       ctx ??= new AudioContext();
       const mode = key.dataset.pan;
       const sweep = mode === "sweep";
-      const now = ctx.currentTime, end = now + (sweep ? 4 : 2);
+      const ramp = ramps[mode];
+      const now = ctx.currentTime, end = now + (ramp?.seconds ?? (sweep ? 4 : 2));
       const tone = ctx.createOscillator();
       const gain = ctx.createGain();
       const pan = ctx.createStereoPanner();
       const envelope = ctx.createGain();
-      tone.frequency.value = 440;
+      tone.frequency.setValueAtTime(ramp?.from ?? 440, now);
+      if (ramp) {
+        tone.frequency.exponentialRampToValueAtTime(ramp.to, end);
+        // Follow the audio timeline even when browser timers run late.
+        const readHz = () => {
+          const fraction = Math.min(1, (ctx.currentTime - now) / ramp.seconds);
+          hz.textContent = Math.round(ramp.from * (ramp.to / ramp.from) ** fraction) + " Hz";
+        };
+        readHz();
+        meter = setInterval(readHz, 70);
+      } else hz.textContent = "440 Hz";
       gain.gain.value = volume();
       envelope.gain.setValueAtTime(0, now).linearRampToValueAtTime(1, now + .04)
         .setValueAtTime(1, end - .08).linearRampToValueAtTime(0, end);
-      pan.pan.setValueAtTime(sweep ? -1 : Number(mode), now);
+      pan.pan.setValueAtTime(ramp ? 0 : sweep ? -1 : Number(mode), now);
       if (sweep) pan.pan.linearRampToValueAtTime(1, end);
       tone.connect(envelope).connect(gain).connect(pan).connect(ctx.destination);
       tone.onended = () => {
@@ -53,7 +71,7 @@ export function setupHome(pauseDemo) {
       });
       tone.start(now);
       tone.stop(end);
-      status.textContent = sweep ? "Sweeping left to right" : key.textContent + " channel";
+      status.textContent = ramp?.label ?? (sweep ? "Sweeping left to right" : key.textContent + " channel");
       tester.dataset.mode = mode;
       key.setAttribute("aria-pressed", "true");
       stop.disabled = false;

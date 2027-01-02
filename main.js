@@ -1,4 +1,4 @@
-import { setupHome } from "./home.js?v=66";
+import { setupHome } from "./home.js?v=67";
 import { roomClock } from "./sync.js?v=40";
 import { partyDirectory } from "./parties.js?v=27";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
@@ -865,6 +865,7 @@ function animateBeat() {
   const moving = !reduced.matches && !yt.isBlocked() && state.playing && ((!state.waiting && !state.held) || localStart()) &&
     !locallyDelayed() && (track().video ? yt.isPlaying() : !audio.paused && audio.readyState >= 3);
   const spinning = !!moving;
+  $("stage").classList.toggle("playing", spinning);
   $("queue").classList.toggle("rolling", spinning);
   levels.classList.toggle("active", spinning);
   if (!$("videoDock").hidden) {

@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="./fonts/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/plex.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=66" />
+  <link rel="stylesheet" href="./style.css?v=67" />
 </head>
 <body class="home">
   <div id="boot" role="status" aria-live="polite">
@@ -204,11 +204,12 @@
       <div>
         <div class="eyebrow">02 / Sound check</div>
         <h2>Left ear.<br><em>Right ear.</em></h2>
-        <p>Put on your headphones and start at low volume. Left and right should play in just one ear. Centre should sound balanced. Sweep moves from left to right.</p>
-        <p>Each test pauses the demo and stops automatically. Only you hear it.</p>
+        <p>Put on your headphones and start at low volume. Left and right should play in just one ear. Centre should sound balanced. Stereo pan moves from left to right.</p>
+        <p>Bass test drops from 120 to 40 Hz in 5 seconds. Frequency sweep climbs from 40 Hz to 12 kHz in 10 seconds.</p>
+        <p>Keep the volume low even if a tone fades out. Tests pause the demo, play only for you and stop automatically.</p>
       </div>
       <div class="tester">
-        <div class="homeBand"><span>GD / Stereo</span><span>440 Hz</span></div>
+        <div class="homeBand"><span>GD / Stereo</span><span id="testHz">Standby</span></div>
         <svg viewBox="0 0 360 190" aria-hidden="true" class="cans">
           <defs>
             <linearGradient id="chrome"><stop stop-color="#48474c"/><stop offset=".23" stop-color="#ccc"/><stop offset=".45" stop-color="#55545a"/><stop offset=".75" stop-color="#202024"/><stop offset="1" stop-color="#888"/></linearGradient>
@@ -221,8 +222,10 @@
           <g class="earL"><use href="#ear" transform="rotate(-9 110 130)"/><text x="50" y="137">L</text></g>
           <g class="earR"><use href="#ear" transform="translate(360 0) scale(-1 1) rotate(-9 110 130)"/><text x="300" y="137">R</text></g>
         </svg>
-        <div role="status" id="testStatus">Choose a channel</div>
-        <div class="testKeys"><button data-pan="-1">Left</button><button data-pan="0">Centre</button><button data-pan="1">Right</button><button data-pan="sweep">Sweep</button></div>
+        <div role="status" id="testStatus">Choose a test</div>
+        <div class="testKeys"><button data-pan="-1">Left</button><button data-pan="0">Centre</button><button data-pan="1">Right</button><button data-pan="sweep">Stereo pan</button>
+          <button data-pan="bass">Bass test</button><button data-pan="frequency">Frequency sweep</button>
+        </div>
         <div class="testLevel"><label for="testGain">Level</label><input id="testGain" type="range" min="0" max="100" value="20"><output for="testGain" id="gainReadout">20%</output><button id="stopTone" disabled>Stop</button></div>
       </div>
     </section>
@@ -362,6 +365,6 @@
     <span id="noticeMessage"></span>
   </div>
   <audio id="audio" preload="auto"></audio>
-  <script type="module" src="./start.js?v=66"></script>
+  <script type="module" src="./start.js?v=67"></script>
 </body>
 </html>
