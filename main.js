@@ -17,6 +17,7 @@ const $ = (id) => document.getElementById(id),
 const directory = partyDirectory(socket);
 const paths = {
   plus: "M12 4v16M4 12h16",
+  note: "M9 17V5l12-2v12M9 9l12-2M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0",
   sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
   list: "M3 5h17M3 11h10M3 17h6M17 17V10l4-1M17 17a3 2.6 0 1 1-6 0 3 2.6 0 1 1 6 0",
   close: "M6 6l12 12M6 18 18 6",
@@ -1033,6 +1034,7 @@ function renderSyncOverlay() {
   }
 }
 function renderListeners() {
+  $("listeningCount").textContent = state.count + " listening";
   $("listenerTitle").textContent = state.partyName || "Listening now";
   $("lockRoom").hidden = !state.isHost;
   $("lockRoom").textContent = state.locked ? "Unlock room" : "Lock room";
@@ -1153,6 +1155,7 @@ $("refreshParties").onclick = browseParties;
 modal.addEventListener("close", () => { stopBrowsing?.(); stopBrowsing = null; });
 function open(join, create = false) {
   const title = create ? "Create room" : "Join & listen";
+  modal.querySelector(".dialogSymbol").innerHTML = icon(create ? "plus" : join ? "listeners" : "list");
   $("heading").textContent = join ? title : "Playlist";
   $("enterRoom").textContent = title;
   $("codeField").hidden = $("code").disabled = create;

@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="./fonts/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/plex.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=62" />
+  <link rel="stylesheet" href="./style.css?v=63" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -188,8 +188,11 @@
       <button class="primary" id="accept"><i data-icon="check"></i>Accept</button>
     </div>
   </dialog>
-  <dialog id="modal">
+  <dialog class="deckDialog" id="modal" aria-labelledby="heading">
     <button id="close" aria-label="Close"><i data-icon="close"></i></button>
+    <div class="syncEmblem" aria-hidden="true">
+      <span class="syncRecord"></span><span class="dialogSymbol" data-icon="list"></span>
+    </div>
     <h2 id="heading"></h2>
     <form id="form">
       <label>Your name
@@ -217,15 +220,22 @@
     <button id="queueAdd" class="primary"><i data-icon="plus"></i>Add song</button>
     <p id="error"></p>
   </dialog>
-  <dialog id="listeners" aria-labelledby="listenerTitle">
+  <dialog class="deckDialog" id="listeners" aria-labelledby="listenerTitle">
     <button id="closeListeners" aria-label="Close"><i data-icon="close"></i></button>
+    <div class="syncEmblem" aria-hidden="true">
+      <span class="syncRecord"></span><span class="dialogSymbol" data-icon="listeners"></span>
+    </div>
+    <small id="listeningCount"></small>
     <h2 id="listenerTitle">Listening now</h2>
     <div id="lockRow"><div><b id="lockStatus"></b><p id="lockHelp"></p></div>
       <button id="lockRoom"></button>
     </div>
     <ul id="people" aria-live="polite"></ul>
   </dialog>
-  <dialog id="kickConfirm" aria-labelledby="kickTitle" aria-describedby="kickHint">
+  <dialog class="deckDialog" id="kickConfirm" aria-labelledby="kickTitle" aria-describedby="kickHint">
+    <div class="syncEmblem" aria-hidden="true">
+      <span class="syncRecord"></span><span class="dialogSymbol" data-icon="exit"></span>
+    </div>
     <h2 id="kickTitle"></h2>
     <p id="kickHint">They can join again with the room code.</p>
     <form method="dialog">
@@ -233,9 +243,12 @@
       <button id="confirmKick" type="button">Kick</button>
     </form>
   </dialog>
-  <dialog id="library">
+  <dialog class="deckDialog" id="library" aria-labelledby="libraryTitle">
     <button id="dismiss" aria-label="Close"><i data-icon="close"></i></button>
-    <h2>Add song</h2>
+    <div class="syncEmblem" aria-hidden="true">
+      <span class="syncRecord"></span><span class="dialogSymbol" data-icon="note"></span>
+    </div>
+    <h2 id="libraryTitle">Add song</h2>
     <form id="search">
       <label for="query">YouTube Music</label>
       <input
@@ -250,9 +263,12 @@
     <p id="hint" role="status"></p>
     <button id="importList" hidden><i data-icon="list"></i>Import YouTube playlist</button>
   </dialog>
-  <dialog id="importer">
+  <dialog class="deckDialog" id="importer" aria-labelledby="importTitle">
     <button id="cancelList" aria-label="Close"><i data-icon="close"></i></button>
-    <h2>Import playlist</h2>
+    <div class="syncEmblem" aria-hidden="true">
+      <span class="syncRecord"></span><span class="dialogSymbol" data-icon="list"></span>
+    </div>
+    <h2 id="importTitle">Import playlist</h2>
     <form id="listForm">
       <label for="listUrl">YouTube or YouTube Music playlist link</label>
       <input
@@ -269,6 +285,6 @@
   <button id="unlock" hidden>Tap to listen</button>
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
-  <script type="module" src="./start.js?v=62"></script>
+  <script type="module" src="./start.js?v=63"></script>
 </body>
 </html>

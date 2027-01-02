@@ -11,7 +11,7 @@ if (await desktopBrave(navigator)) {
       script.onerror = reject;
       document.head.append(script);
     });
-    await import("./main.js?v=62");
+    await import("./main.js?v=63");
   } catch (error) {
     status.textContent = "Couldn’t load GrooveDeck. Refresh to try again.";
     console.error(error);
