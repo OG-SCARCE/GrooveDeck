@@ -378,7 +378,7 @@ function leave() {
   stopRetry();
   forget(state.code);
   socket.emit("leave");
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(history.state?.braveTab ? { braveTab: true } : null, "", location.pathname);
   apply(solo());
 }
 let startTimer;
@@ -418,7 +418,7 @@ function apply(s) {
   $("lobby").hidden = !!s.code;
   if (s.code) {
     history.replaceState(
-      { room: s.code },
+      { room: s.code, braveTab: !!history.state?.braveTab },
       "",
       location.pathname + "?room=" + s.code,
     );

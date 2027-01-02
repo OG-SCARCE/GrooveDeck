@@ -21,11 +21,11 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GrooveDeck — One playlist. Listen together." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="./style.css?v=50" />
+  <link rel="stylesheet" href="./style.css?v=53" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="GrooveDeck" />
-  <script type="module" src="./install.js?v=52"></script>
+  <script type="module" src="./install.js?v=53"></script>
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -50,7 +50,7 @@
           <ellipse cx="17" cy="18" rx="9" ry="15" />
           <ellipse cx="23" cy="18" rx="9" ry="15" />
         </g></svg
-      >GrooveDeck<sup>™</sup></strong
+      >GrooveDeck<sup>™</sup><span id="appMode" hidden></span></strong
     >
     <nav id="lobby">
       <button id="create" class="primary">
@@ -274,6 +274,6 @@
   <div role="status" id="toast" hidden></div>
   <audio id="audio" preload="auto"></audio>
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./main.js?v=50"></script>
+  <script type="module" src="./main.js?v=53"></script>
 </body>
 </html>

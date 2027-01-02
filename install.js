@@ -6,7 +6,23 @@ const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const android = /Android/.test(navigator.userAgent);
 let promptEvent;
-let installed = new URLSearchParams(location.search).get("app") === "android";
+const webView = android && /\bwv\b/i.test(navigator.userAgent);
+const mode = document.getElementById("appMode");
+const launchUrl = new URL(location.href);
+// The APK uses this entry point only when opening the Brave Custom Tab.
+// Keep it on this history entry, never in copied room links or other tabs.
+if (android && !webView && launchUrl.searchParams.get("app") === "android") {
+  launchUrl.searchParams.delete("app");
+  history.replaceState({ ...history.state, braveTab: true }, "", launchUrl);
+}
+let installed = !!history.state?.braveTab && android && !webView;
+function showMode(brave) {
+  mode.dataset.browser = brave ? "brave" : "webview";
+  mode.textContent = brave ? "Brave · Custom Tab" : "WebView";
+  mode.title = brave ? "Opened in Brave Custom Tabs" : "Android System WebView";
+  mode.hidden = false;
+}
+if (installed) showMode(true);
 
 function refresh() {
   const inApp = installed || standalone.matches || navigator.standalone;
@@ -51,10 +67,13 @@ if ("serviceWorker" in navigator && isSecureContext) {
 
 // Version 1.0 hides the install button on page load. Newer APKs mark
 // themselves first because they own the native update dialog.
-if (android && /\bwv\b/i.test(navigator.userAgent)) {
+if (webView) {
   const legacy = new MutationObserver(() => {
     if (button.style.display !== "none" || button.style.getPropertyPriority("display") !== "important") return;
     legacy.disconnect();
+    installed = true;
+    refresh();
+    showMode(false);
     if (window.grooveNativeUpdates) return;
     document.getElementById("installTitle").textContent = "Update GrooveDeck";
     guide.querySelector("p").textContent =

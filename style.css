@@ -1512,3 +1512,41 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 @media (orientation:landscape) and (max-height:540px) {
   #room button { height:30px; }
 }
+
+#appMode {
+  --mode-color: #ff804d;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--mode-color) 27%, transparent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--mode-color) 9%, transparent);
+  color: var(--ink);
+  font: 500 11px/1.15 Arial, sans-serif;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+#appMode[data-browser="webview"] { --mode-color: #54a4fb; }
+#appMode::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mode-color);
+}
+@media (max-width: 390px) {
+  #appMode { font-size: 10px; margin-left: 5px; padding: 4px 6px; gap: 4px; }
+}
+@media (max-width: 345px), (orientation: landscape) and (max-height: 540px), (min-width: 721px) and (max-width: 865px) {
+  header strong:has(#appMode:not([hidden])) {
+    display: grid;
+    grid-template-columns: max-content max-content max-content;
+    grid-template-rows: auto auto;
+    position: relative;
+    margin-right: 0;
+  }
+  header strong:has(#appMode:not([hidden])) svg { grid-row: span 2; }
+  #appMode { grid-column: 2/-1; justify-self: start; padding: 0; margin: 0; font-size: 10px; background: none; border: none; }
+}
