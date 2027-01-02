@@ -1,3 +1,4 @@
+import { setupHome } from "./home.js?v=66";
 import { roomClock } from "./sync.js?v=40";
 import { partyDirectory } from "./parties.js?v=27";
 import { artistName, lookupCredit, scrollingText } from "./nowPlaying.js?v=22";
@@ -433,6 +434,7 @@ function apply(s) {
   if (s.at !== state.at || s.position !== state.position || !s.playing || s.waiting)
     displayedTime = s.position;
   state = s;
+  updateHome(s);
   if (added)
     notice(
       s.tracks.length === 1
@@ -906,7 +908,15 @@ function animateBeat() {
     pen.stroke();
   }
 }
+let controlsVisible = true;
+new IntersectionObserver(([entry]) => {
+  controlsVisible = entry.isIntersecting;
+}).observe(document.querySelector("footer"));
 function tick() {
+  if (!state.code && !controlsVisible) {
+    requestAnimationFrame(tick);
+    return;
+  }
   animateBeat();
   const seek = $("seek");
   if (!seeking) {
@@ -933,6 +943,7 @@ $("stage").onpointerup = (e) => {
   }
 };
 $("stage").onwheel = (e) => {
+  if (!state.code && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) return;
   const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   if (Date.now() - lastWheel > 450 && Math.abs(delta) > 8) {
     step(Math.sign(delta));
@@ -940,6 +951,7 @@ $("stage").onwheel = (e) => {
   }
 };
 window.onkeydown = (e) => {
+  if (!state.code && (e.target.closest("#explore") || scrollY > innerHeight * .55)) return;
   if (
     $("holdBanner").open ||
     $("listeners").open ||
@@ -1382,7 +1394,7 @@ function dismissBoot(after) {
         boot.hidden = true;
         after?.();
       }
-    }, 360);
+    }, reduced.matches ? 0 : 680);
   }, delay);
 }
 const pollBox = $("poll");
@@ -1502,6 +1514,9 @@ $("resync").onclick = () => {
     yt.select(track().video, true);
   } else yt.resync();
 };
+const updateHome = setupHome(() => {
+  if (!state.code && state.playing) control(state.index, false, localTime());
+});
 apply(solo());
 tick();
 const code = new URLSearchParams(location.search).get("room");

@@ -21,9 +21,9 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="./fonts/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/plex.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=65" />
+  <link rel="stylesheet" href="./style.css?v=66" />
 </head>
-<body>
+<body class="home">
   <div id="boot" role="status" aria-live="polite">
     <div class="bootWrap">
       <div class="syncEmblem" aria-hidden="true">
@@ -37,7 +37,7 @@
       <button id="abortResume" hidden><i data-icon="exit"></i>Leave room</button>
     </div>
   </div>
-  <header>
+  <header id="top">
     <strong
       ><svg
         viewBox="0 0 44 36"
@@ -52,6 +52,9 @@
         </g></svg
       >GrooveDeck<sup>™</sup></strong
     >
+    <nav class="homeLinks" aria-label="Explore">
+      <a href="#guide">How it works</a><a href="#sound">Sound check</a><a href="#about">About</a><a href="#faq">FAQ</a>
+    </nav>
     <nav id="lobby">
       <button id="create" class="primary">
         <i data-icon="plus"></i>Create room</button
@@ -67,6 +70,15 @@
       <button id="leave"><i data-icon="exit"></i>Leave</button>
     </nav>
   </header>
+  <section class="intro" aria-labelledby="headline">
+    <div class="eyebrow"><span class="levels active" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> Shared listening rooms</div>
+    <h2 id="headline">Press play.<br><em>Together.</em></h2>
+    <p>Bring up to eight people into one room. Share a queue, vote on the next track and listen in sync.</p>
+    <div class="homeActions">
+      <button class="primary" data-launch="create">Start a party <span aria-hidden="true">↗</span></button>
+      <a href="#sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 16v-5a9 9 0 0 1 18 0v5"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg>Test headphones</a>
+    </div>
+  </section>
   <div id="deck">
     <section id="empty" hidden>
       <div class="blankDisc"></div>
@@ -176,6 +188,62 @@
       </button>
     </nav>
   </footer>
+  <article id="explore" aria-label="Explore GrooveDeck">
+    <div class="homeBand"><span>GrooveDeck / Demo deck</span><a href="#guide">Explore ↓</a><span>Brave · Desktop</span></div>
+    <section id="guide">
+      <div class="eyebrow">01 / How it works</div>
+      <h2>From invite to <em>encore.</em></h2>
+      <div class="steps">
+        <div><i data-icon="listeners"></i><h3>Open the room</h3><p>Name your party and share the invite link or code. Friends can also find unlocked rooms in Open parties. Lock yours from the listener list.</p></div>
+        <div><i data-icon="list"></i><h3>Pass the aux</h3><p>Paste a YouTube or YouTube Music link. Hosts can import playlists. Individual requests play in order after the current song, ahead of the remaining playlist.</p></div>
+        <div><i data-icon="play"></i><h3>Take a vote</h3><p>Ask to play, pause or skip. Your vote counts as a yes. Once more than half the room agrees, the change applies to everyone.</p></div>
+      </div>
+      <details><summary>How does playback stay in sync?</summary><p>Each browser plays its own YouTube stream. The host shares a track and a time position. While players get ready, the sync screen shows who’s waiting. Use Sync on the turntable to realign your player if it drifts.</p></details>
+    </section>
+    <section id="sound">
+      <div>
+        <div class="eyebrow">02 / Sound check</div>
+        <h2>Left ear.<br><em>Right ear.</em></h2>
+        <p>Put on your headphones and start at low volume. Left and right should play in just one ear. Centre should sound balanced. Sweep moves from left to right.</p>
+        <p>Each test pauses the demo and stops automatically. Only you hear it.</p>
+      </div>
+      <div class="tester">
+        <div class="homeBand"><span>GD / Stereo</span><span>440 Hz</span></div>
+        <svg viewBox="0 0 360 190" aria-hidden="true" class="cans">
+          <defs>
+            <linearGradient id="chrome"><stop stop-color="#48474c"/><stop offset=".23" stop-color="#ccc"/><stop offset=".45" stop-color="#55545a"/><stop offset=".75" stop-color="#202024"/><stop offset="1" stop-color="#888"/></linearGradient>
+            <linearGradient id="pad"><stop stop-color="#060608"/><stop offset=".6" stop-color="#39393c"/><stop offset="1" stop-color="#111114"/></linearGradient>
+            <g id="ear"><rect x="89" y="102" width="30" height="55" rx="15" fill="url(#chrome)"/><rect x="106" y="91" width="30" height="81" rx="13" fill="url(#pad)" stroke="#fff3"/><path d="M99 117v23" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></g>
+          </defs>
+          <path d="M98 120V98a82 82 0 1 1 164 0v22" fill="none" stroke="url(#chrome)" stroke-width="8"/>
+          <path d="M103 68a82 82 0 0 1 154 0" fill="none" stroke="#303034" stroke-width="19" stroke-linecap="round"/>
+          <path d="M103 64a82 82 0 0 1 154 0" fill="none" stroke="#ffffff42" stroke-width="2"/>
+          <g class="earL"><use href="#ear" transform="rotate(-9 110 130)"/><text x="50" y="137">L</text></g>
+          <g class="earR"><use href="#ear" transform="translate(360 0) scale(-1 1) rotate(-9 110 130)"/><text x="300" y="137">R</text></g>
+        </svg>
+        <div role="status" id="testStatus">Choose a channel</div>
+        <div class="testKeys"><button data-pan="-1">Left</button><button data-pan="0">Centre</button><button data-pan="1">Right</button><button data-pan="sweep">Sweep</button></div>
+        <div class="testLevel"><label for="testGain">Level</label><input id="testGain" type="range" min="0" max="100" value="20"><output for="testGain" id="gainReadout">20%</output><button id="stopTone" disabled>Stop</button></div>
+      </div>
+    </section>
+    <section id="about">
+      <div class="eyebrow">03 / About us</div>
+      <h2>Made for the <em>group chat.</em></h2>
+      <p>GrooveDeck is an independent listening space for friends who miss sitting around the same stereo. The CD cases are a nod to flipping through a friend’s collection. Pick one on the demo deck to try it out before you invite anyone.</p>
+      <h3>On the drawing board</h3>
+      <p>We’re exploring saved setlists, more headphone checks and clearer sync diagnostics. These are ideas for future releases, with no launch dates yet.</p>
+    </section>
+    <section id="faq">
+      <div class="eyebrow">04 / FAQ</div>
+      <h2>Before you <em>press play.</em></h2>
+      <details><summary>What do I need?</summary><p>Open GrooveDeck in Brave on a desktop or laptop. No GrooveDeck account or subscription is required. If the browser blocks playback, choose Enable sound when prompted.</p></details>
+      <details><summary>Who can see my room?</summary><p>Unlocked parties can show your party name, host name, listener count and current track publicly. Room members can see display names, requests and votes. Use a nickname and keep personal information out of room names. Direct peer connections may expose network addresses to peers.</p></details>
+      <details><summary>Who controls the queue?</summary><p>You can remove your own requests. Hosts can remove any track, lock the room or remove listeners. When the host leaves, another connected listener can take over. Rooms rely on connected browsers, so keep the tab open.</p></details>
+      <details><summary>Why do I hear a delay?</summary><p>Ads, buffering and device latency can put players out of step. Let the sync screen finish, then use Sync if you’re still behind. For a headphone test that plays in both ears, check whether mono audio is enabled on your device.</p></details>
+      <details><summary>Disclaimer and third-party services</summary><p>GrooveDeck is independent of YouTube and Brave. Music belongs to its respective rights holders. YouTube controls availability, ads and playback restrictions. Timing can vary across devices. The headphone check is for stereo routing only and cannot assess hearing.</p><p><a href="https://www.youtube.com/t/terms">YouTube terms ↗</a> · <a href="https://policies.google.com/privacy">Google privacy policy ↗</a></p></details>
+      <div class="homeActions"><button class="primary" data-launch="create">Create room</button><button data-launch="join">Join room</button><a href="#top">Back to deck ↑</a></div>
+    </section>
+  </article>
   <dialog id="poll" aria-labelledby="pollTitle" aria-describedby="pollSong pollStatus">
     <div class="syncEmblem" aria-hidden="true">
       <span class="syncRecord"></span><span id="voteIcon"></span>
@@ -294,6 +362,6 @@
     <span id="noticeMessage"></span>
   </div>
   <audio id="audio" preload="auto"></audio>
-  <script type="module" src="./start.js?v=64"></script>
+  <script type="module" src="./start.js?v=66"></script>
 </body>
 </html>
