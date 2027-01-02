@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="./fonts/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/plex.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=58" />
+  <link rel="stylesheet" href="./style.css?v=59" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
@@ -109,7 +109,10 @@
               <input type="range" id="tapeVolume" min="0" max="100" value="100" aria-label="My volume">
             </label>
             <div id="syncTools" hidden>
-              <button id="resync" aria-label="Sync with room"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M20 10a8.2 8.2 0 0 0-14-4L3 9m0-6v6h6M4 14a8.2 8.2 0 0 0 14 4l3-3m0 6v-6h-6"/></svg>Sync</button>
+              <button id="resync" aria-label="Sync with room">
+                <span class="syncKey" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M20 10a8.2 8.2 0 0 0-14-4L3 9m0-6v6h6M4 14a8.2 8.2 0 0 0 14 4l3-3m0 6v-6h-6"/></svg></span>
+                <span>SYNC</span>
+              </button>
             </div>
           </div>
         </div>
