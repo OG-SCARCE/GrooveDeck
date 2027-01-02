@@ -1013,7 +1013,7 @@ body {
 #videoDock #syncTools { display: contents; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) {
-  button:enabled:not(.case, .mark, .song):hover {
+  button:enabled:not(.case, .mark, .song, .partyRow):hover {
     translate: 0 -2px;
     box-shadow: 0 4px 14px var(--tint);
     border-color: var(--accent);
@@ -1277,6 +1277,16 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
 .partyRow {
   width:100%; height:auto; padding:13px 12px; margin-bottom:7px;
   border-radius:13px; gap:12px; text-align:left; white-space:normal;
+}
+/* Keep focus and hover feedback inside the scrolling party list. */
+.partyRow:focus-visible {outline-offset:-3px}
+.partyRow:enabled:hover {
+  border-color:var(--accent);
+  box-shadow:inset 0 0 14px var(--tint);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .joinParty {transition:transform .2s ease}
+  .partyRow:enabled:hover .joinParty {transform:translateX(3px)}
 }
 .partyInfo { display:grid; gap:5px; min-width:0; overflow-wrap:anywhere; }
 .partyInfo bdi { font-size:16px; letter-spacing:-.35px; font-weight:700; }
@@ -1595,7 +1605,7 @@ dialog::backdrop {
   padding:34px 36px 18px;
 }
 :is(#holdBanner,#poll) {text-align:center}
-:is(dialog,.bootWrap,.glassNotice) {
+:is(dialog,.glassNotice) {
   margin:auto;
   border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);
   border-radius:28px;
@@ -1606,7 +1616,7 @@ dialog::backdrop {
   outline:none;
   overflow-wrap:anywhere;
 }
-.light :is(dialog,.bootWrap,.glassNotice) {background:linear-gradient(155deg,#ffffffeb,#ffffffa8),var(--tint)}
+.light :is(dialog,.glassNotice) {background:linear-gradient(155deg,#ffffffeb,#ffffffa8),var(--tint)}
 .syncEmblem {
   width:84px;
   aspect-ratio:1;
