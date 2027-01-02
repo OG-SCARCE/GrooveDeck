@@ -21,17 +21,20 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="./fonts/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/plex.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=63" />
+  <link rel="stylesheet" href="./style.css?v=64" />
 </head>
 <body>
   <div id="boot" role="status" aria-live="polite">
     <div class="bootWrap">
-      <div class="bootDisc" aria-hidden="true"></div>
+      <div class="syncEmblem" aria-hidden="true">
+        <span class="syncRecord"></span>
+        <span class="levels active"><i></i><i></i><i></i><i></i><i></i></span>
+      </div>
       <div class="bootName">GrooveDeck<sup>™</sup></div>
       <div class="bootLine" aria-hidden="true"></div>
       <div id="bootStatus">Loading discs</div>
       <a id="getBrave" hidden href="https://brave.com/download/" rel="noreferrer" target="_blank">Get Brave for desktop ↗</a>
-      <button id="abortResume" hidden>Leave room</button>
+      <button id="abortResume" hidden><i data-icon="exit"></i>Leave room</button>
     </div>
   </div>
   <header>
@@ -282,9 +285,15 @@
       <button id="loadList" class="primary">Import playlist</button>
     </form>
   </dialog>
-  <button id="unlock" hidden>Tap to listen</button>
-  <div role="status" id="toast" hidden></div>
+  <button id="unlock" class="glassNotice" hidden><i data-icon="listeners"></i>Tap to listen</button>
+  <div role="status" aria-atomic="true" id="toast" class="glassNotice" hidden>
+    <span class="noticeBadge" aria-hidden="true">
+      <svg viewBox="0 0 32 32" class="noticeRing"><circle cx="16" cy="16" r="15" pathLength="100"/></svg>
+      <span id="noticeIcon"></span>
+    </span>
+    <span id="noticeMessage"></span>
+  </div>
   <audio id="audio" preload="auto"></audio>
-  <script type="module" src="./start.js?v=63"></script>
+  <script type="module" src="./start.js?v=64"></script>
 </body>
 </html>

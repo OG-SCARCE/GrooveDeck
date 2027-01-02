@@ -468,22 +468,6 @@ h2 {
   margin-left: auto;
   color: var(--dim);
 }
-#toast,
-#unlock {
-  position: fixed;
-  top: 90px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1000;
-  background: var(--ink);
-  color: var(--bg);
-  border-radius: 30px;
-  padding: 11px 20px;
-  text-align: center;
-}
-#unlock {
-  top: 55%;
-}
 #error {
   color: var(--accent);
   margin-bottom: 0;
@@ -555,11 +539,6 @@ h2 {
   }
   .time {
     margin-top: 10px;
-  }
-  #toast {
-    top: 119px;
-    width: max-content;
-    max-width: 92%;
   }
 }
 #dismiss {
@@ -746,81 +725,39 @@ button:disabled {
 }
 
 #boot {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse 350px 270px at 50% 43%, #19191b, #070707);
-  color: #fafafa;
-  transition: opacity 0.34s ease;
-}
-#boot.done {
-  opacity: 0;
-  pointer-events: none;
-}
-.bootWrap {
-  display: grid;
-  justify-items: center;
-  gap: 18px;
-  animation: needle-in 0.55s cubic-bezier(0.18, 0.72, 0.2, 1) both;
-}
-.bootDisc {
-  width: clamp(116px, 19vmin, 186px);
-  aspect-ratio: 1;
-  border-radius: 50%;
+  position:fixed;
+  inset:0;
+  z-index:10000;
+  display:grid;
+  place-items:center;
+  padding:16px;
+  overflow:auto;
+  color:var(--ink);
   background:
-    radial-gradient(
-      circle,
-      #0d0d0f 0 8%,
-      #aaa 8.5% 9%,
-      #202025 9.5% 13%,
-      #fff8 13.5%,
-      #222 14% 15%,
-      #ff582b 15.5% 23%,
-      #171719 23.5% 24%,
-      transparent 24.5% 66%,
-      #fff9 66.4%,
-      #2228 67%,
-      #e9e9e9 68%
-    ),
-    repeating-radial-gradient(circle, #0002 0 0.45px, transparent 1px 2px),
-    conic-gradient(
-      #777,
-      #fcfcfc 8%,
-      #b8d7f1 11%,
-      #54575d 18%,
-      #eee 25%,
-      #fcbd98 29%,
-      #bbb 32%,
-      #49494a 38%,
-      #fff 48%,
-      #838383 51%,
-      #eff 60%,
-      #aac6bb 63%,
-      #515155 69%,
-      #ddd 76%,
-      #ead3ee 80%,
-      #57575a 90%,
-      #eee 97%,
-      #777
-    );
-  box-shadow:
-    0 0 0 1px #fff9,
-    0 0 50px #fff1;
-  animation: boot-spin 2.4s linear infinite;
+    radial-gradient(ellipse at 34% 32%,var(--tint),transparent 50%),
+    radial-gradient(ellipse at 73% 68%,#7868ad22,transparent 46%),
+    color-mix(in srgb,var(--bg) 76%,transparent);
+  backdrop-filter:blur(30px) saturate(130%);
+  transition:opacity .34s ease;
 }
-.bootDisc:before {
-  content: "";
-  display: block;
-  background: #151515;
-  width: 5%;
-  height: 5%;
-  border-radius: 50%;
-  margin: 21% auto;
+#boot.done {opacity:0;pointer-events:none}
+#boot.desktopOnly,#boot.loadError {background:radial-gradient(ellipse at 50% 40%,#231c1a,#070707 70%)}
+.bootWrap {
+  display:grid;
+  justify-items:center;
+  width:min(398px,100%);
+  padding:clamp(26px,5vh,46px) 32px;
+  text-align:center;
+  gap:17px;
+  animation:needle-in .48s cubic-bezier(.18,.72,.2,1) both;
 }
+#boot .syncEmblem {display:grid;width:clamp(88px,14vmin,116px);margin:0 auto 7px}
+#boot .syncRecord {width:84%}
+#boot .syncEmblem .levels {width:43%;height:43%}
+#boot #abortResume {background:var(--surface);border-color:var(--edge);height:36px;font-size:13px}
+#boot #abortResume:hover {background:var(--tint)}
 .bootName {
-  font: 800 clamp(32px, 5vmin, 55px)/1 Arial;
+  font: 800 clamp(30px, 5vmin, 43px)/1 Arial;
   letter-spacing: -0.065em;
 }
 .bootName sup {
@@ -829,9 +766,11 @@ button:disabled {
   margin-left: 4px;
 }
 .bootLine {
-  width: 85%;
-  height: 2px;
-  background: #292929;
+  width:min(220px,90%);
+  height:3px;
+  margin-top:6px;
+  border-radius:4px;
+  background:var(--edge);
   overflow: hidden;
   position: relative;
 }
@@ -839,12 +778,12 @@ button:disabled {
   content: "";
   position: absolute;
   inset: 0;
-  background: #ff582b;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
   animation: boot-scan 1.25s ease-in-out infinite;
 }
 #bootStatus {
-  color: #aaa;
-  font: 11px monospace;
+  color:color-mix(in srgb,var(--ink) 74%,transparent);
+  font:500 11px/1.45 var(--digits);
   text-transform: uppercase;
   letter-spacing: 0.17em;
 }
@@ -856,11 +795,6 @@ button:disabled {
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes boot-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 @keyframes boot-scan {
@@ -876,7 +810,6 @@ button:disabled {
     transition: none;
   }
   .bootWrap,
-  .bootDisc,
   .bootLine:before {
     animation: none;
   }
@@ -1463,10 +1396,10 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   #room button { height:30px; }
 }
 
-#boot.desktopOnly .bootLine { display:none }
-.desktopOnly #bootStatus {
+#boot:is(.desktopOnly,.loadError) .bootLine { display:none }
+:is(.desktopOnly,.loadError) #bootStatus {
   max-width:min(310px,85vw);
-  font: 15px/1.55 system-ui,sans-serif;
+  font: 15px/1.55 var(--ui);
   text-align:center;
   letter-spacing:normal;
   text-transform:none;
@@ -1478,7 +1411,7 @@ button:enabled:not(.case, .mark):active { scale: .97; translate: 0 0; }
   padding:13px 22px;
   background:#fafafa;
   color:#101010;
-  font:600 14px system-ui,sans-serif;
+  font:600 14px var(--ui);
   text-decoration:none;
 }
 #getBrave:hover { background:#ffb570 }
@@ -1650,18 +1583,9 @@ dialog button[aria-label="Close"] svg {width:17px;height:17px}
   border-color:var(--accent);
   box-shadow:0 0 0 3px var(--tint);
 }
-#toast {
-  top:clamp(68px,10vh,94px);
-  background:var(--panel);
-  color:var(--ink);
-  border:1px solid var(--rim);
-  box-shadow:0 8px 24px #0003;
-  font-size:13px;
-  padding:8px 16px;
-}
 #num:has(+ #artist:not([hidden])) {padding-right:11px;border-right:1px solid var(--edge)}
 
-/* One glass surface for all room dialogs. */
+/* Shared glass surface for room dialogs, loading and notifications. */
 dialog::backdrop {
   background:radial-gradient(ellipse at center,var(--tint),transparent 70%),#08090d66;
   backdrop-filter:blur(15px) saturate(135%);
@@ -1671,7 +1595,7 @@ dialog::backdrop {
   padding:34px 36px 18px;
 }
 :is(#holdBanner,#poll) {text-align:center}
-dialog {
+:is(dialog,.bootWrap,.glassNotice) {
   margin:auto;
   border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);
   border-radius:28px;
@@ -1682,7 +1606,7 @@ dialog {
   outline:none;
   overflow-wrap:anywhere;
 }
-.light dialog {background:linear-gradient(155deg,#ffffffeb,#ffffffa8),var(--tint)}
+.light :is(dialog,.bootWrap,.glassNotice) {background:linear-gradient(155deg,#ffffffeb,#ffffffa8),var(--tint)}
 .syncEmblem {
   width:84px;
   aspect-ratio:1;
@@ -1880,3 +1804,40 @@ dialog {
   .deckDialog .syncEmblem {display:none}
   .deckDialog h2 {margin-inline:40px}
 }
+
+.glassNotice {
+  position:fixed;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:1000;
+  display:flex;
+  align-items:center;
+  gap:11px;
+  width:max-content;
+  max-width:min(92vw,480px);
+  padding:9px 19px 9px 10px;
+  color:var(--ink);
+  font:550 14px/1.4 var(--ui);
+  border-color:var(--rim);
+  box-shadow:inset 0 1px #ffffff20,0 10px 32px #0004;
+  backdrop-filter:blur(24px) saturate(145%);
+}
+#toast {top:clamp(68px,10vh,94px);pointer-events:none}
+#toast.warning {--accent:#ff9881}
+.light #toast.warning {--accent:#a42f20}
+.noticeBadge {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:32px;
+  height:32px;
+  border-radius:50%;
+  background:var(--tint);
+  color:var(--accent);
+}
+.noticeRing,#noticeIcon {grid-area:1/1;display:grid;place-items:center}
+.noticeRing {width:32px;transform:rotate(-90deg);fill:none;stroke:currentColor;stroke-width:1.5;stroke-dasharray:100}
+#noticeIcon svg {width:17px;height:17px}
+#unlock {top:55%;padding-inline:18px}
+#unlock i {color:var(--accent)}
+#unlock:active {transform:translateX(-50%) scale(.96)}

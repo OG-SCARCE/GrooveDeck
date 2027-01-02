@@ -16,6 +16,7 @@ const $ = (id) => document.getElementById(id),
   modal = $("modal");
 const directory = partyDirectory(socket);
 const paths = {
+  alert: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 7v6m0 4h.01",
   plus: "M12 4v16M4 12h16",
   note: "M9 17V5l12-2v12M9 9l12-2M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0",
   sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
@@ -76,9 +77,27 @@ const pad = (n) => String(n).padStart(2, "0");
 const time = (s) => Math.floor(s / 60) + ":" + pad(Math.floor(s % 60));
 function notice(msg) {
   clearTimeout(toastTimer);
-  $("toast").hidden = false;
-  $("toast").textContent = msg;
-  toastTimer = setTimeout(() => ($("toast").hidden = true), 3200);
+  const toast = $("toast");
+  const warning = /unavailable|could not|cannot|interrupted|locked|removed|ended|timed out|missing|skipped/i.test(msg);
+  const symbol = warning ? "alert" : /queue|import/i.test(msg) ? "list" :
+    /playback|track/i.test(msg) ? "note" : /copied|reconnected|created/i.test(msg) ? "check" : "listeners";
+  $("noticeIcon").innerHTML = icon(symbol);
+  $("noticeMessage").textContent = msg;
+  toast.classList.toggle("warning", warning);
+  toast.hidden = false;
+  const duration = 3200;
+  const ring = toast.querySelector("circle");
+  for (const el of [toast, ring]) el.getAnimations().forEach(animation => animation.cancel());
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    toast.animate([
+      {opacity:0, translate:"0 -8px", scale:.96},
+      {opacity:1, translate:"0 0", scale:1, offset:.08},
+      {opacity:1, translate:"0 0", scale:1, offset:.92},
+      {opacity:0, translate:"0 -6px", scale:.98},
+    ], {duration, fill:"forwards"});
+    ring.animate([{strokeDashoffset:0},{strokeDashoffset:100}], {duration, fill:"forwards"});
+  }
+  toastTimer = setTimeout(() => { toast.hidden = true; }, duration);
 }
 function control(index = state.index, playing = state.playing, pos = 0) {
   if (!state.tracks[index]) return;
